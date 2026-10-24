@@ -18,7 +18,8 @@ public final class CameraSession {
     public var isRunning: Bool = false
 
     private var session: AVCaptureSession? = nil
-    private var previewLayer: AVCaptureVideoPreviewLayer? = nil
+    public private(set) var previewLayer: AVCaptureVideoPreviewLayer? = nil
+    private let cameraQueue = DispatchQueue(label: "com.dynamicnotch.camera", qos: .userInitiated)
     private let log = AppLogger(category: "MirrorFeature")
 
     public init() {}
@@ -69,25 +70,55 @@ public final class CameraSession {
         layer.videoGravity = .resizeAspectFill
         self.previewLayer = layer
         self.session = captureSession
-
-        DispatchQueue.global(qos: .userInitiated).async {
-            captureSession.startRunning()
-        }
-
         self.isRunning = true
         self.captureError = nil
+
+        cameraQueue.async { [weak self] in
+            guard let self else { return }
+            Task { @MainActor [weak self] in
+                guard let self, self.session === captureSession else {
+                    // Session was cancelled or closed before startRunning executed
+                    self?.teardownSession(captureSession)
+                    return
+                }
+                self.cameraQueue.async {
+                    if !captureSession.isRunning {
+                        captureSession.startRunning()
+                    }
+                }
+            }
+        }
+
         log.info("Camera session started")
     }
 
     public func stopSession() {
-        guard let captureSession = session else { return }
-        DispatchQueue.global(qos: .userInitiated).async {
-            captureSession.stopRunning()
+        guard let captureSession = session else {
+            isRunning = false
+            return
         }
         self.session = nil
         self.previewLayer = nil
         self.isRunning = false
+
+        teardownSession(captureSession)
         log.info("Camera session stopped and resources freed")
+    }
+
+    private func teardownSession(_ captureSession: AVCaptureSession) {
+        cameraQueue.async {
+            captureSession.beginConfiguration()
+            for input in captureSession.inputs {
+                captureSession.removeInput(input)
+            }
+            for output in captureSession.outputs {
+                captureSession.removeOutput(output)
+            }
+            captureSession.commitConfiguration()
+            if captureSession.isRunning {
+                captureSession.stopRunning()
+            }
+        }
     }
 
     public func makePreviewView() -> NSView {
@@ -113,6 +144,7 @@ final class CameraLayerHostingView: NSView {
     }
 
     func setPreviewLayer(_ layer: AVCaptureVideoPreviewLayer) {
+        if self.previewLayer === layer { return }
         self.previewLayer?.removeFromSuperlayer()
         self.previewLayer = layer
         layer.frame = bounds

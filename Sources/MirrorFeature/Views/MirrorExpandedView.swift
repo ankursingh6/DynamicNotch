@@ -79,6 +79,17 @@ public struct MirrorExpandedView: View {
                 }
             }
         }
+        .onAppear {
+            Task {
+                await session.requestAccess()
+                if session.authState == .authorized {
+                    await session.startSession()
+                }
+            }
+        }
+        .onDisappear {
+            session.stopSession()
+        }
     }
 }
 
@@ -89,5 +100,9 @@ private struct CameraPreviewRepresentable: NSViewRepresentable {
         session.makePreviewView()
     }
 
-    func updateNSView(_ nsView: NSView, context: Context) {}
+    func updateNSView(_ nsView: NSView, context: Context) {
+        if let host = nsView as? CameraLayerHostingView, let layer = session.previewLayer {
+            host.setPreviewLayer(layer)
+        }
+    }
 }

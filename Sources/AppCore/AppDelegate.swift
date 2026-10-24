@@ -42,4 +42,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
     }
+
+    public func applicationWillTerminate(_ notification: Notification) {
+        Task { @MainActor in
+            await AppCoordinator.shared.registry.deactivate(.mirror)
+        }
+    }
 }

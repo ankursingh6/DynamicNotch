@@ -40,7 +40,21 @@ public final class FeatureRegistry: ObservableObject {
 
     /// Immediately update activeFeatureID synchronously to drive instant UI spring animations
     public func setActiveFeatureIDSync(_ id: FeatureID) {
+        let previous = activeFeatureID
         activeFeatureID = id
+        if let previous, previous != id {
+            Task { await self.deactivate(previous) }
+        }
+    }
+
+    /// Deactivate a specific feature module.
+    public func deactivate(_ id: FeatureID) async {
+        guard let module = modules[id] else { return }
+        await module.deactivate()
+        if activeFeatureID == id {
+            activeFeatureID = nil
+        }
+        log.info("Deactivated feature: \(id.rawValue)")
     }
 
     /// Switch to the given feature. Deactivates the current one first.
@@ -50,7 +64,7 @@ public final class FeatureRegistry: ObservableObject {
             return
         }
         if let current = activeFeatureID, current != id {
-            await deactivateCurrent()
+            await deactivate(current)
         }
         activeFeatureID = id
         await module.activate()
@@ -59,10 +73,8 @@ public final class FeatureRegistry: ObservableObject {
 
     /// Deactivate whichever feature is currently active.
     public func deactivateCurrent() async {
-        guard let id = activeFeatureID, let module = modules[id] else { return }
-        await module.deactivate()
-        activeFeatureID = nil
-        log.info("Deactivated feature: \(id.rawValue)")
+        guard let id = activeFeatureID else { return }
+        await deactivate(id)
     }
 
     // MARK: – View accessors

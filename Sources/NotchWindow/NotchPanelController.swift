@@ -122,7 +122,10 @@ public final class NotchPanelController {
     // MARK: – Show / Hide
 
     public func show() { panel.orderFrontRegardless() }
-    public func hide() { panel.orderOut(nil) }
+    public func hide() {
+        panel.orderOut(nil)
+        Task { @MainActor in await registry.deactivate(.mirror) }
+    }
     public func toggle() {
         if panel.isVisible { hide() } else { show() }
     }
@@ -158,7 +161,10 @@ public final class NotchPanelController {
             forName: NSWorkspace.willSleepNotification,
             object: nil, queue: .main
         ) { [weak self] _ in
-            Task { @MainActor in self?.panel.orderOut(nil) }
+            Task { @MainActor in
+                self?.panel.orderOut(nil)
+                await self?.registry.deactivate(.mirror)
+            }
         }
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification,

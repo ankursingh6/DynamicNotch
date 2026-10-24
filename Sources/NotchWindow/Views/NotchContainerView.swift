@@ -101,6 +101,17 @@ struct NotchContainerView: View {
             height: geometry.canvasSize.height,
             alignment: .top
         )
+        .onChange(of: stateMachine.state) { _, newState in
+            if newState != .expanded && newState != .expanding {
+                // When notch closes, collapses, or minimizes, immediately stop camera!
+                Task {
+                    await registry.deactivate(.mirror)
+                }
+                if registry.activeFeatureID == .mirror {
+                    registry.setActiveFeatureIDSync(.media)
+                }
+            }
+        }
     }
 
     // MARK: – Content router

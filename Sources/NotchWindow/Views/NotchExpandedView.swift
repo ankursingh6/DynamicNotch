@@ -150,6 +150,11 @@ struct NotchExpandedView: View {
         .onReceive(timer) { _ in
             updateTimeOnly()
         }
+        .onChange(of: registry.activeFeatureID) { _, newActive in
+            if let newActive, selectedID != newActive {
+                selectedID = newActive
+            }
+        }
     }
 
     private func selectFeature(_ id: FeatureID) {
