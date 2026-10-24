@@ -8,9 +8,11 @@ public final class TimerFeature: FeatureModule {
     public var displayName: String { "Timer" }
     public var symbolName: String { "timer" }
 
-    public let engine = TimerEngine()
+    public let engine: TimerEngine
 
-    public init() {}
+    public init(engine: TimerEngine = .shared) {
+        self.engine = engine
+    }
 
     public func activate() async {}
     public func deactivate() async {}

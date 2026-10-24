@@ -18,11 +18,35 @@ public enum TimerEngineState: Equatable, Sendable {
     case finished
 }
 
+public extension Notification.Name {
+    static let timerEngineStateDidChange = Notification.Name("com.dynamicnotch.timerEngineStateDidChange")
+}
+
 @MainActor
 @Observable
 public final class TimerEngine {
+    public static let shared = TimerEngine()
+
     public var mode: TimerMode = .idle
-    public var engineState: TimerEngineState = .idle
+    public var engineState: TimerEngineState = .idle {
+        didSet {
+            NotificationCenter.default.post(name: .timerEngineStateDidChange, object: self)
+        }
+    }
+
+    public var isRunningOrPaused: Bool {
+        engineState == .running || engineState == .paused
+    }
+
+    public var progress: Double {
+        guard initialDuration > 0 else { return 0 }
+        switch mode {
+        case .countdown(let rem), .paused(let rem), .pomodoroWork(let rem), .pomodoroBreak(let rem):
+            return max(0, min(1, rem / initialDuration))
+        case .stopwatch, .idle:
+            return 1.0
+        }
+    }
 
     private var runTask: Task<Void, Never>? = nil
     private var startInstant: ContinuousClock.Instant? = nil

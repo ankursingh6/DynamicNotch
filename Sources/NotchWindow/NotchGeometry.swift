@@ -39,16 +39,30 @@ public struct NotchGeometry: Sendable, Equatable {
     /// Dynamic frame sized strictly to the active notch state.
     /// Eliminates the giant transparent overlay so underlying desktop windows
     /// (e.g. Activity Monitor, browser tabs) receive mouse clicks and drags seamlessly.
-    public func frame(for state: NotchState, isMirror: Bool) -> CGRect {
+    public func frame(for state: NotchState, isMirror: Bool, isTimerActive: Bool = false) -> CGRect {
         let width: CGFloat
         let height: CGFloat
         switch state {
         case .collapsed, .collapsing:
-            width = hasPhysicalNotch ? (notchWidth + 6) : 180
-            height = hasPhysicalNotch ? (notchHeight + 2) : 34
+            if isTimerActive {
+                let earWidth: CGFloat = 78
+                let centerGap = hasPhysicalNotch ? notchWidth : 170
+                width = centerGap + (earWidth * 2) + 16
+                height = hasPhysicalNotch ? (notchHeight + 2) : 34
+            } else {
+                width = hasPhysicalNotch ? (notchWidth + 6) : 180
+                height = hasPhysicalNotch ? (notchHeight + 2) : 34
+            }
         case .hovered:
-            width = max(220, notchWidth + 30)
-            height = notchHeight + 6
+            if isTimerActive {
+                let earWidth: CGFloat = 84
+                let centerGap = hasPhysicalNotch ? notchWidth : 170
+                width = centerGap + (earWidth * 2) + 24
+                height = notchHeight + 6
+            } else {
+                width = max(220, notchWidth + 30)
+                height = notchHeight + 6
+            }
         case .expanding, .expanded:
             width = isMirror ? 660 : 460
             height = isMirror ? 320 : 160

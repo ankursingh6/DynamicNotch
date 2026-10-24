@@ -1,6 +1,7 @@
 import SwiftUI
 import FeatureRegistry
 import DesignSystem
+import TimerFeature
 
 // MARK: – NotchContainerView
 
@@ -11,17 +12,32 @@ struct NotchContainerView: View {
     @ObservedObject var stateMachine: NotchStateMachine
     @ObservedObject var registry: FeatureRegistry
     let geometry: NotchGeometry
+    let timerEngine: TimerEngine = .shared
 
     private var isMirrorActive: Bool {
         registry.activeFeatureID == .mirror
+    }
+
+    private var isTimerActive: Bool {
+        timerEngine.isRunningOrPaused
     }
 
     // Derived pill geometry
     private var pillWidth: CGFloat {
         switch stateMachine.state {
         case .collapsed, .collapsing:
+            if isTimerActive {
+                let earWidth: CGFloat = 78
+                let centerGap = geometry.hasPhysicalNotch ? geometry.notchWidth : 170
+                return centerGap + (earWidth * 2) + 16
+            }
             return geometry.hasPhysicalNotch ? (geometry.notchWidth + 4) : 170
         case .hovered:
+            if isTimerActive {
+                let earWidth: CGFloat = 84
+                let centerGap = geometry.hasPhysicalNotch ? geometry.notchWidth : 170
+                return centerGap + (earWidth * 2) + 24
+            }
             return max(220, geometry.notchWidth + 30)
         case .expanding, .expanded:
             return isMirrorActive ? 660 : 460
@@ -96,6 +112,7 @@ struct NotchContainerView: View {
                     y: isExpanded ? 8 : 2
                 )
                 .animation(activeSpring, value: stateMachine.state)
+                .animation(activeSpring, value: timerEngine.isRunningOrPaused)
                 .animation(.notchSnap, value: registry.activeFeatureID)
                 // Gestures
                 .onTapGesture { handleTap() }
@@ -126,7 +143,7 @@ struct NotchContainerView: View {
     private var pillContent: some View {
         switch stateMachine.state {
         case .collapsed, .collapsing, .hovered:
-            NotchCollapsedView(registry: registry)
+            NotchCollapsedView(registry: registry, notchWidth: geometry.hasPhysicalNotch ? geometry.notchWidth : 170)
                 .transition(
                     .asymmetric(
                         insertion: .opacity.animation(.easeInOut(duration: 0.18).delay(0.08)),

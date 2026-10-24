@@ -48,7 +48,7 @@ let package = Package(
         // ── Notch window ──────────────────────────────────────────────────────
         .target(
             name: "NotchWindow",
-            dependencies: ["FeatureRegistry", "DesignSystem", "Diagnostics"],
+            dependencies: ["FeatureRegistry", "DesignSystem", "Diagnostics", "TimerFeature"],
             path: "Sources/NotchWindow"
         ),
 

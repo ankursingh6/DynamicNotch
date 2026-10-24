@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import Combine
 import FeatureRegistry
+import TimerFeature
 import Diagnostics
 
 // MARK: – NotchPanelController
@@ -57,7 +58,11 @@ public final class NotchPanelController {
         geometry = geo
 
         // 1. Initial frame: strictly sized to current state (starts collapsed, exactly covering notch bezel)
-        let initialFrame = geo.frame(for: stateMachine.state, isMirror: registry.activeFeatureID == .mirror)
+        let initialFrame = geo.frame(
+            for: stateMachine.state,
+            isMirror: registry.activeFeatureID == .mirror,
+            isTimerActive: TimerEngine.shared.isRunningOrPaused
+        )
         panel.setFrame(initialFrame, display: false)
 
         // 2. Build SwiftUI root and host it.
@@ -103,6 +108,17 @@ public final class NotchPanelController {
                 self?.handleStateOrFeatureChange(state: state, isMirror: activeID == .mirror)
             }
             .store(in: &cancellables)
+
+        NotificationCenter.default.publisher(for: .timerEngineStateDidChange)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.handleStateOrFeatureChange(
+                    state: self.stateMachine.state,
+                    isMirror: self.registry.activeFeatureID == .mirror
+                )
+            }
+            .store(in: &cancellables)
     }
 
     private func handleStateOrFeatureChange(state: NotchState, isMirror: Bool) {
@@ -110,10 +126,11 @@ public final class NotchPanelController {
         collapseResizeTask?.cancel()
         collapseResizeTask = nil
 
-        let targetFrame = geo.frame(for: state, isMirror: isMirror)
+        let isTimerActive = TimerEngine.shared.isRunningOrPaused
+        let targetFrame = geo.frame(for: state, isMirror: isMirror, isTimerActive: isTimerActive)
 
-        if state == .collapsed {
-            // When collapsing, wait for the smooth spring animation to fold up into the notch (340ms),
+        if state == .collapsed && !isTimerActive {
+            // When collapsing to idle, wait for the smooth spring animation to fold up into the notch (340ms),
             // then shrink window to exact notch bezel so desktop below is 100% free!
             collapseResizeTask = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .milliseconds(340))
@@ -186,7 +203,12 @@ public final class NotchPanelController {
     private func handleScreenChange() {
         guard let geo = NotchGeometry.preferred() else { return }
         geometry = geo
-        let frame = geo.frame(for: stateMachine.state, isMirror: registry.activeFeatureID == .mirror)
+        let isTimerActive = TimerEngine.shared.isRunningOrPaused
+        let frame = geo.frame(
+            for: stateMachine.state,
+            isMirror: registry.activeFeatureID == .mirror,
+            isTimerActive: isTimerActive
+        )
         applyPanelFrame(frame)
         if let container = panel.contentView as? NotchHitTestingContainerView {
             container.notchWidth = geo.notchWidth
@@ -237,14 +259,15 @@ final class NotchHitTestingContainerView: NSView {
         guard let sm = stateMachine else { return .zero }
 
         let isMirror = registry?.activeFeatureID == .mirror
+        let isTimerActive = TimerEngine.shared.isRunningOrPaused
         let currentWidth: CGFloat
         let currentHeight: CGFloat
         switch sm.state {
         case .collapsed, .collapsing:
-            currentWidth = notchWidth + 4
+            currentWidth = isTimerActive ? (notchWidth + 156 + 16) : (notchWidth + 4)
             currentHeight = notchHeight + 1
         case .hovered:
-            currentWidth = max(220, notchWidth + 30)
+            currentWidth = isTimerActive ? (notchWidth + 168 + 24) : max(220, notchWidth + 30)
             currentHeight = notchHeight + 6
         case .expanding, .expanded:
             currentWidth = isMirror ? 660 : 460
