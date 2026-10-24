@@ -94,13 +94,8 @@ struct NotchContainerView: View {
                 }
                 .gesture(swipeGesture)
 
-            Spacer(minLength: 0)
         }
-        .frame(
-            width: geometry.canvasSize.width,
-            height: geometry.canvasSize.height,
-            alignment: .top
-        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onChange(of: stateMachine.state) { _, newState in
             if newState != .expanded && newState != .expanding {
                 // When notch closes, collapses, or minimizes, immediately stop camera!

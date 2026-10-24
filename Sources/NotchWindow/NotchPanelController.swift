@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import Combine
 import FeatureRegistry
 import Diagnostics
 
@@ -9,10 +10,9 @@ import Diagnostics
 /// the SwiftUI NotchContainerView into NSHostingView.
 ///
 /// Layout contract (prevents the constraint-loop crash):
-///   1. Panel frame is set *before* any view is added.
+///   1. Panel frame is sized dynamically strictly to the visible notch state.
 ///   2. NSHostingView has `sizingOptions = []` — it never resizes the panel.
-///   3. SwiftUI root view has a fixed `.frame(width:height:)`.
-///   4. `NotchPanel.setContentSize` is a no-op for belt-and-suspenders safety.
+///   3. `NotchPanel.setContentSize` is a no-op for belt-and-suspenders safety.
 @MainActor
 public final class NotchPanelController {
 
@@ -27,6 +27,8 @@ public final class NotchPanelController {
     private var screenObserver: NSObjectProtocol?
     private var sleepObserver: NSObjectProtocol?
     private var wakeObserver: NSObjectProtocol?
+    private var cancellables = Set<AnyCancellable>()
+    private var collapseResizeTask: Task<Void, Never>?
 
     // MARK: Click outside monitors
     private var globalClickMonitor: Any?
@@ -54,8 +56,9 @@ public final class NotchPanelController {
         }
         geometry = geo
 
-        // 1. Position panel *before* adding views.
-        panel.setFrame(geo.panelFrame, display: false)
+        // 1. Initial frame: strictly sized to current state (starts collapsed, exactly covering notch bezel)
+        let initialFrame = geo.frame(for: stateMachine.state, isMirror: registry.activeFeatureID == .mirror)
+        panel.setFrame(initialFrame, display: false)
 
         // 2. Build SwiftUI root and host it.
         let root = NotchContainerView(
@@ -63,7 +66,6 @@ public final class NotchPanelController {
             registry: registry,
             geometry: geo
         )
-        .frame(width: geo.canvasSize.width, height: geo.canvasSize.height)
 
         let hosting = NSHostingView(rootView: root)
         hosting.sizingOptions = []   // prevents hosting view from resizing window
@@ -72,7 +74,7 @@ public final class NotchPanelController {
         let container = NotchHitTestingContainerView()
         container.stateMachine = stateMachine
         container.registry = registry
-        container.canvasSize = geo.canvasSize
+        container.canvasSize = initialFrame.size
         container.notchWidth = geo.notchWidth
         container.notchHeight = geo.notchHeight
         container.wantsLayer = true
@@ -88,7 +90,46 @@ public final class NotchPanelController {
         ])
 
         panel.orderFrontRegardless()
-        log.info("Panel shown at \(geo.panelFrame)")
+        observeStateChanges()
+        log.info("Panel shown at \(initialFrame)")
+    }
+
+    // MARK: – Dynamic State Frame Updates
+
+    private func observeStateChanges() {
+        Publishers.CombineLatest(stateMachine.$state, registry.$activeFeatureID)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] state, activeID in
+                self?.handleStateOrFeatureChange(state: state, isMirror: activeID == .mirror)
+            }
+            .store(in: &cancellables)
+    }
+
+    private func handleStateOrFeatureChange(state: NotchState, isMirror: Bool) {
+        guard let geo = geometry else { return }
+        collapseResizeTask?.cancel()
+        collapseResizeTask = nil
+
+        let targetFrame = geo.frame(for: state, isMirror: isMirror)
+
+        if state == .collapsed {
+            // When collapsing, wait for the spring animation to fold up into the notch,
+            // then shrink window to exact notch bezel so desktop below is 100% free!
+            collapseResizeTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(250))
+                guard let self, !Task.isCancelled, self.stateMachine.state == .collapsed else { return }
+                self.applyPanelFrame(targetFrame)
+            }
+        } else {
+            applyPanelFrame(targetFrame)
+        }
+    }
+
+    private func applyPanelFrame(_ newFrame: CGRect) {
+        panel.setFrame(newFrame, display: true)
+        if let container = panel.contentView as? NotchHitTestingContainerView {
+            container.canvasSize = newFrame.size
+        }
     }
 
     // MARK: – Click Outside Dismissal
@@ -145,13 +186,13 @@ public final class NotchPanelController {
     private func handleScreenChange() {
         guard let geo = NotchGeometry.preferred() else { return }
         geometry = geo
-        panel.setFrame(geo.panelFrame, display: true)
+        let frame = geo.frame(for: stateMachine.state, isMirror: registry.activeFeatureID == .mirror)
+        applyPanelFrame(frame)
         if let container = panel.contentView as? NotchHitTestingContainerView {
-            container.canvasSize = geo.canvasSize
             container.notchWidth = geo.notchWidth
             container.notchHeight = geo.notchHeight
         }
-        log.info("Screen changed — repositioned panel to \(geo.panelFrame)")
+        log.info("Screen changed — repositioned panel to \(frame)")
     }
 
     // MARK: – Sleep / Wake

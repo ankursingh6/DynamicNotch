@@ -36,6 +36,32 @@ public struct NotchGeometry: Sendable, Equatable {
         CGRect(origin: panelOrigin, size: canvasSize)
     }
 
+    /// Dynamic frame sized strictly to the active notch state.
+    /// Eliminates the giant transparent overlay so underlying desktop windows
+    /// (e.g. Activity Monitor, browser tabs) receive mouse clicks and drags seamlessly.
+    public func frame(for state: NotchState, isMirror: Bool) -> CGRect {
+        let width: CGFloat
+        let height: CGFloat
+        switch state {
+        case .collapsed, .collapsing:
+            width = hasPhysicalNotch ? (notchWidth + 6) : 180
+            height = hasPhysicalNotch ? (notchHeight + 2) : 34
+        case .hovered:
+            width = max(220, notchWidth + 30)
+            height = notchHeight + 6
+        case .expanding, .expanded:
+            width = isMirror ? 660 : 460
+            height = isMirror ? 320 : 160
+        case .compactActivity:
+            width = 260
+            height = 42
+        }
+
+        let originX = (notchOrigin.x + notchWidth / 2) - width / 2
+        let originY = screenFrame.maxY - height
+        return CGRect(x: originX, y: originY, width: width, height: height)
+    }
+
     // MARK: – Factory
 
     public static func forScreen(_ screen: NSScreen) -> NotchGeometry {
