@@ -15,7 +15,7 @@ let package = Package(
             name: "DynamicNotch",
             dependencies: ["AppCore", "Settings"],
             path: "Sources/DynamicNotch",
-            exclude: ["Info.plist"]
+            exclude: ["Info.plist", "Resources"]
         ),
 
         // ── Foundation modules ────────────────────────────────────────────────

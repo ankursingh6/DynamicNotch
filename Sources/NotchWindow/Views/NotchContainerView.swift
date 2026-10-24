@@ -16,39 +16,39 @@ struct NotchContainerView: View {
     private var pillWidth: CGFloat {
         switch stateMachine.state {
         case .collapsed, .collapsing:
-            return geometry.hasPhysicalNotch ? (geometry.notchWidth + 6) : 180
+            return geometry.hasPhysicalNotch ? (geometry.notchWidth + 4) : 170
         case .hovered:
-            return max(240, geometry.notchWidth + 40)
+            return max(220, geometry.notchWidth + 30)
         case .expanding, .expanded:
-            return 660
+            return 460
         case .compactActivity:
-            return 320
+            return 260
         }
     }
 
     private var pillHeight: CGFloat {
         switch stateMachine.state {
         case .collapsed, .collapsing:
-            return geometry.hasPhysicalNotch ? (geometry.notchHeight + 2) : 32
+            return geometry.hasPhysicalNotch ? (geometry.notchHeight + 1) : 32
         case .hovered:
-            return geometry.notchHeight + 10
+            return geometry.notchHeight + 6
         case .expanding, .expanded:
-            return 320
+            return 160
         case .compactActivity:
-            return 48
+            return 42
         }
     }
 
     private var cornerRadius: CGFloat {
         switch stateMachine.state {
         case .collapsed, .collapsing:
-            return 12
+            return 10
         case .hovered:
-            return 16
+            return 14
         case .expanding, .expanded:
-            return 28
+            return 20
         case .compactActivity:
-            return 22
+            return 18
         }
     }
 

@@ -11,8 +11,7 @@ public struct TimerExpandedView: View {
         ("5m", 300),
         ("10m", 600),
         ("15m", 900),
-        ("25m", 1500),
-        ("45m", 2700)
+        ("25m", 1500)
     ]
 
     public init(engine: TimerEngine) {
@@ -20,26 +19,17 @@ public struct TimerExpandedView: View {
     }
 
     public var body: some View {
-        VStack(spacing: Spacing.sm) {
-            // Mode Picker
-            Picker("", selection: $selectedTab) {
-                Text("Timer").tag(0)
-                Text("Stopwatch").tag(1)
-            }
-            .pickerStyle(.segmented)
-            .frame(width: 160)
-
-            HStack(spacing: Spacing.md) {
+        VStack(spacing: 4) {
+            HStack(spacing: 10) {
                 // Time Display
                 Text(engine.formattedTime)
-                    .font(.system(size: 32, weight: .semibold, design: .monospaced))
+                    .font(.system(size: 24, weight: .semibold, design: .monospaced))
                     .foregroundStyle(.white)
-                    .frame(minWidth: 140)
+                    .frame(minWidth: 90, alignment: .leading)
 
-                // Action Buttons
-                VStack(spacing: Spacing.xs) {
+                // Controls
+                HStack(spacing: 5) {
                     if selectedTab == 0 {
-                        // Timer controls
                         if engine.engineState == .running {
                             Button("Pause") { engine.pause() }
                                 .buttonStyle(NotchActionButtonStyle(backgroundColor: Color.orange))
@@ -53,7 +43,6 @@ public struct TimerExpandedView: View {
                                 .buttonStyle(NotchActionButtonStyle(backgroundColor: Color.notchSurface))
                         }
                     } else {
-                        // Stopwatch controls
                         if engine.engineState == .running {
                             Button("Stop") { engine.pause() }
                                 .buttonStyle(NotchActionButtonStyle(backgroundColor: Color.notchDestructive))
@@ -71,17 +60,27 @@ public struct TimerExpandedView: View {
                         }
                     }
                 }
+
+                Spacer(minLength: 0)
+
+                // Mode Picker
+                Picker("", selection: $selectedTab) {
+                    Text("Timer").tag(0)
+                    Text("Stopwatch").tag(1)
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 120)
             }
 
             if selectedTab == 0 {
-                // Presets Grid
-                HStack(spacing: Spacing.xs) {
+                // Presets
+                HStack(spacing: 4) {
                     ForEach(presets, id: \.label) { preset in
                         Button(action: { engine.start(duration: preset.seconds) }) {
                             Text(preset.label)
-                                .font(.notchCaption)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
+                                .font(.system(size: 10, weight: .medium))
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
                                 .background(Color.notchSurface, in: RoundedRectangle(cornerRadius: CornerRadius.button))
                                 .foregroundStyle(.white)
                         }
@@ -90,15 +89,18 @@ public struct TimerExpandedView: View {
 
                     // Pomodoro quick button
                     Button(action: { engine.startPomodoro() }) {
-                        Image(systemName: "flame.fill")
-                            .font(.system(size: 11))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Color.red.opacity(0.3), in: RoundedRectangle(cornerRadius: CornerRadius.button))
-                            .foregroundStyle(.red)
+                        HStack(spacing: 3) {
+                            Image(systemName: "flame.fill")
+                                .font(.system(size: 8))
+                            Text("Pomodoro")
+                                .font(.system(size: 9, weight: .medium))
+                        }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.red.opacity(0.3), in: RoundedRectangle(cornerRadius: CornerRadius.button))
+                        .foregroundStyle(.red)
                     }
                     .buttonStyle(.plain)
-                    .help("Start Pomodoro (25m / 5m)")
                 }
             }
         }
@@ -110,11 +112,10 @@ private struct NotchActionButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.notchCaption)
-            .fontWeight(.semibold)
+            .font(.system(size: 10, weight: .semibold))
             .foregroundStyle(.white)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 5)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
             .background(backgroundColor.opacity(configuration.isPressed ? 0.7 : 1.0), in: Capsule())
             .scaleEffect(configuration.isPressed ? 0.95 : 1.0)
     }

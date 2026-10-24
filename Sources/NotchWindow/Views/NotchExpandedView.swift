@@ -6,18 +6,18 @@ import IOKit.ps
 
 // MARK: – Expanded Notch View
 
-/// The full expanded workspace for DynamicNotch (660 × 320 pt).
+/// The compact expanded workspace for DynamicNotch (460 × 160 pt).
 /// Anchored flush against the MacBook top bezel.
 ///
 /// Layout structure:
-///  • Top Notch Bar (38 pt):
-///      - Left ear (210 pt): Active feature title & icon
-///      - Center gap (190 pt): Leaves physical MacBook camera cutout completely unobstructed
-///      - Right ear (210 pt): Live clock, battery percentage pill, and collapse button
-///  • Horizontal Feature Strip (38 pt):
+///  • Top Notch Bar (28 pt):
+///      - Left ear (130 pt): Active feature title & icon
+///      - Center gap (180 pt): Leaves physical MacBook camera cutout completely unobstructed
+///      - Right ear (130 pt): Live clock, battery percentage pill, and collapse button
+///  • Horizontal Feature Strip (24 pt):
 ///      - Pill buttons for all features (Media, Calendar, Notes, Tasks, Timer, Tray, Mirror)
-///  • Active Feature Canvas (230 pt):
-///      - Full, spacious, non-truncated content area
+///  • Active Feature Canvas (~100 pt):
+///      - Sleek, compact, responsive content area
 struct NotchExpandedView: View {
 
     @ObservedObject var stateMachine: NotchStateMachine
@@ -40,44 +40,44 @@ struct NotchExpandedView: View {
             // ── Top Notch Bar (Wraps around physical camera notch) ───────
             HStack(spacing: 0) {
                 // Left Ear
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     if let mod = activeModule {
                         Image(systemName: mod.symbolName)
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(Color.notchAccent)
                         Text(mod.displayName)
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(.white)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
-                .frame(width: 210, alignment: .leading)
+                .frame(width: 130, alignment: .leading)
 
                 // Center Notch Safety Gap (Matches 179pt physical camera cutout)
                 Spacer(minLength: 0)
-                    .frame(width: 190)
+                    .frame(width: 180)
 
                 // Right Ear
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     Spacer(minLength: 0)
 
                     // Clock
                     Text(currentTime)
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
                         .foregroundStyle(.white.opacity(0.65))
 
                     // Battery Pill
-                    HStack(spacing: 3) {
+                    HStack(spacing: 2) {
                         Image(systemName: isCharging ? "bolt.fill" : (batteryPct <= 20 ? "battery.25" : "battery.100"))
-                            .font(.system(size: 10, weight: .semibold))
+                            .font(.system(size: 9, weight: .semibold))
                             .foregroundStyle(isCharging ? Color.green : (batteryPct <= 20 ? Color.red : Color.white.opacity(0.8)))
                         Text("\(batteryPct)%")
-                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .font(.system(size: 9, weight: .semibold, design: .rounded))
                             .foregroundStyle(.white.opacity(0.85))
                     }
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 2)
                     .background(Color.white.opacity(0.08), in: Capsule())
 
                     // Close Button
@@ -87,21 +87,21 @@ struct NotchExpandedView: View {
                         }
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 16))
+                            .font(.system(size: 14))
                             .foregroundStyle(.white.opacity(0.45))
                     }
                     .buttonStyle(.plain)
                     .help("Collapse DynamicNotch")
                 }
-                .frame(width: 210, alignment: .trailing)
+                .frame(width: 130, alignment: .trailing)
             }
-            .frame(height: 36)
-            .padding(.horizontal, 16)
+            .frame(height: 28)
+            .padding(.horizontal, 10)
             .padding(.top, 2)
 
             // ── Horizontal Feature Tabs ───────────────────────────────────
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
+                HStack(spacing: 4) {
                     ForEach(registry.allModules(), id: \.id) { module in
                         FeatureTabPill(
                             symbolName: module.symbolName,
@@ -112,13 +112,13 @@ struct NotchExpandedView: View {
                         }
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 5)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 3)
             }
 
             Divider()
                 .background(Color.notchDivider)
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 10)
 
             // ── Feature Content Canvas ────────────────────────────────────
             Group {
@@ -132,8 +132,8 @@ struct NotchExpandedView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
         }
         .onAppear {
             refreshSystemInfo()
@@ -183,12 +183,12 @@ struct NotchExpandedView: View {
     }
 
     private var placeholderView: some View {
-        VStack(spacing: Spacing.sm) {
+        VStack(spacing: Spacing.xs) {
             Image(systemName: "square.grid.2x2")
-                .font(.system(size: IconSize.large))
+                .font(.system(size: IconSize.medium))
                 .foregroundStyle(.white.opacity(0.3))
             Text("Select a feature")
-                .font(.notchBody)
+                .font(.notchCaption)
                 .foregroundStyle(.white.opacity(0.4))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -207,15 +207,15 @@ private struct FeatureTabPill: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 Image(systemName: symbolName)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 10, weight: .medium))
                 Text(label)
-                    .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
+                    .font(.system(size: 10, weight: isSelected ? .semibold : .regular))
             }
             .foregroundStyle(isSelected ? .white : Color.white.opacity(0.65))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
             .background(
                 isSelected
                     ? Color.notchAccent.opacity(0.28)

@@ -191,17 +191,17 @@ final class NotchHitTestingContainerView: NSView {
         let currentHeight: CGFloat
         switch sm.state {
         case .collapsed, .collapsing:
-            currentWidth = notchWidth + 6
-            currentHeight = notchHeight + 2
+            currentWidth = notchWidth + 4
+            currentHeight = notchHeight + 1
         case .hovered:
-            currentWidth = max(240, notchWidth + 40)
-            currentHeight = notchHeight + 10
+            currentWidth = max(220, notchWidth + 30)
+            currentHeight = notchHeight + 6
         case .expanding, .expanded:
-            currentWidth = 660
-            currentHeight = 320
+            currentWidth = 460
+            currentHeight = 160
         case .compactActivity:
-            currentWidth = 320
-            currentHeight = 48
+            currentWidth = 260
+            currentHeight = 42
         }
 
         return CGRect(

@@ -49,12 +49,12 @@ final class NotchStateTests: XCTestCase {
             notchOrigin: CGPoint(x: 620, y: 866),
             notchWidth: 200,
             notchHeight: 34,
-            canvasSize: CGSize(width: 700, height: 360)
+            canvasSize: CGSize(width: 500, height: 195)
         )
 
         XCTAssertFalse(geo.hasPhysicalNotch)
-        XCTAssertEqual(geo.canvasSize.width, 700)
-        XCTAssertEqual(geo.panelFrame.width, 700)
-        XCTAssertEqual(geo.panelFrame.height, 360)
+        XCTAssertEqual(geo.canvasSize.width, 500)
+        XCTAssertEqual(geo.panelFrame.width, 500)
+        XCTAssertEqual(geo.panelFrame.height, 195)
     }
 }

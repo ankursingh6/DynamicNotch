@@ -20,7 +20,7 @@ public struct NotchGeometry: Sendable, Equatable {
     public let notchHeight: CGFloat
 
     // MARK: Panel geometry
-    /// Fixed canvas size of the NSPanel (≥ max expanded size).
+    /// Fixed canvas size of the NSPanel (≥ max expanded size + spring margin).
     public let canvasSize: CGSize
 
     // MARK: – Computed
@@ -61,8 +61,8 @@ public struct NotchGeometry: Sendable, Equatable {
             notchY = frame.maxY - notchH
         }
 
-        // Canvas: 700 × 360 accommodates the full expanded workspace (660 × 320) + spring overshoot.
-        let canvas = CGSize(width: 700, height: 360)
+        // Canvas: 500 × 195 accommodates the compact expanded workspace (460 × 160) + spring margin.
+        let canvas = CGSize(width: 500, height: 195)
 
         return NotchGeometry(
             screenFrame:       frame,

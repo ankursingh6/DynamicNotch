@@ -13,44 +13,43 @@ public struct MediaExpandedView: View {
     }
 
     public var body: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 12) {
             // Album art / Video thumbnail or fallback
             ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(Color.notchSurface)
 
                 if let image = monitor.albumArtwork {
                     Image(nsImage: image)
                         .resizable()
                         .aspectRatio(contentMode: .fill)
-                        .frame(width: 88, height: 88)
+                        .frame(width: 62, height: 62)
                         .clipped()
                 } else {
                     Image(systemName: "music.note")
-                        .font(.system(size: 30))
+                        .font(.system(size: 24))
                         .foregroundStyle(Color.notchSecondary)
                 }
             }
-            .frame(width: 88, height: 88)
-            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .frame(width: 62, height: 62)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.8)
             )
-            .shadow(color: .black.opacity(0.35), radius: 6, y: 3)
+            .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
 
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 3) {
                 // Title
                 Text(monitor.title.isEmpty ? "No Media Playing" : monitor.title)
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(.white)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
+                    .lineLimit(1)
 
                 // Artist / Channel
                 Text(monitor.artist.isEmpty ? "Play media in Chrome, YouTube, Spotify, or Music" : monitor.artist)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.65))
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.6))
                     .lineLimit(1)
 
                 // Progress Bar (Scrubber)
@@ -58,7 +57,7 @@ public struct MediaExpandedView: View {
                     ZStack(alignment: .leading) {
                         Capsule()
                             .fill(Color.white.opacity(0.15))
-                            .frame(height: 5)
+                            .frame(height: 3)
 
                         Capsule()
                             .fill(
@@ -68,7 +67,7 @@ public struct MediaExpandedView: View {
                                     endPoint: .trailing
                                 )
                             )
-                            .frame(width: max(0, min(geo.size.width, geo.size.width * monitor.playbackProgress)), height: 5)
+                            .frame(width: max(0, min(geo.size.width, geo.size.width * monitor.playbackProgress)), height: 3)
                     }
                     .contentShape(Rectangle())
                     .gesture(
@@ -79,63 +78,52 @@ public struct MediaExpandedView: View {
                             }
                     )
                 }
-                .frame(height: 6)
-                .padding(.top, 2)
+                .frame(height: 5)
+                .padding(.top, 1)
 
-                // Length & Time display (Elapsed / Total duration)
+                // Time display & controls row
                 HStack {
-                    Text(monitor.formattedElapsedTime)
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .foregroundStyle(Color.white.opacity(0.65))
+                    Text("\(monitor.formattedElapsedTime) / \(monitor.formattedDuration)")
+                        .font(.system(size: 9, weight: .medium, design: .monospaced))
+                        .foregroundStyle(Color.white.opacity(0.6))
 
                     Spacer()
 
-                    Text(monitor.formattedDuration)
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .foregroundStyle(Color.white.opacity(0.65))
-                }
-
-                // Playback Controls
-                HStack(spacing: 20) {
-                    Button(action: { monitor.previousTrack() }) {
-                        Image(systemName: "backward.fill")
-                            .font(.system(size: 14))
-                            .foregroundStyle(isHoveringPrev ? .white : Color.white.opacity(0.7))
-                            .scaleEffect(isHoveringPrev ? 1.15 : 1.0)
-                    }
-                    .buttonStyle(.plain)
-                    .onHover { isHoveringPrev = $0 }
-                    .help("Previous Track")
-
-                    Button(action: { monitor.togglePlayPause() }) {
-                        ZStack {
-                            Circle()
-                                .fill(Color.notchAccent)
-                                .frame(width: 32, height: 32)
-                            Image(systemName: monitor.isPlaying ? "pause.fill" : "play.fill")
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(.white)
+                    // Controls
+                    HStack(spacing: 12) {
+                        Button(action: { monitor.previousTrack() }) {
+                            Image(systemName: "backward.fill")
+                                .font(.system(size: 11))
+                                .foregroundStyle(isHoveringPrev ? .white : Color.white.opacity(0.7))
                         }
-                        .scaleEffect(isHoveringPlay ? 1.1 : 1.0)
-                    }
-                    .buttonStyle(.plain)
-                    .onHover { isHoveringPlay = $0 }
-                    .help(monitor.isPlaying ? "Pause" : "Play")
+                        .buttonStyle(.plain)
+                        .onHover { isHoveringPrev = $0 }
 
-                    Button(action: { monitor.nextTrack() }) {
-                        Image(systemName: "forward.fill")
-                            .font(.system(size: 14))
-                            .foregroundStyle(isHoveringNext ? .white : Color.white.opacity(0.7))
-                            .scaleEffect(isHoveringNext ? 1.15 : 1.0)
+                        Button(action: { monitor.togglePlayPause() }) {
+                            ZStack {
+                                Circle()
+                                    .fill(Color.notchAccent)
+                                    .frame(width: 22, height: 22)
+                                Image(systemName: monitor.isPlaying ? "pause.fill" : "play.fill")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundStyle(.white)
+                            }
+                            .scaleEffect(isHoveringPlay ? 1.1 : 1.0)
+                        }
+                        .buttonStyle(.plain)
+                        .onHover { isHoveringPlay = $0 }
+
+                        Button(action: { monitor.nextTrack() }) {
+                            Image(systemName: "forward.fill")
+                                .font(.system(size: 11))
+                                .foregroundStyle(isHoveringNext ? .white : Color.white.opacity(0.7))
+                        }
+                        .buttonStyle(.plain)
+                        .onHover { isHoveringNext = $0 }
                     }
-                    .buttonStyle(.plain)
-                    .onHover { isHoveringNext = $0 }
-                    .help("Next Track")
                 }
-                .padding(.top, 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 4)
     }
 }
