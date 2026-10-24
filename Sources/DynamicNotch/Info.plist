@@ -8,6 +8,10 @@
     <string>com.dynamicnotch.app</string>
     <key>CFBundleName</key>
     <string>DynamicNotch</string>
+    <key>CFBundleDisplayName</key>
+    <string>DynamicNotch</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -18,9 +22,19 @@
     <string>14.0</string>
     <key>LSUIElement</key>
     <true/>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>DynamicNotch displays connection and battery status for your paired Bluetooth devices in the notch.</string>
+    <key>NSBluetoothPeripheralUsageDescription</key>
+    <string>DynamicNotch displays connection and battery status for your paired Bluetooth devices in the notch.</string>
     <key>NSCameraUsageDescription</key>
     <string>DynamicNotch uses the camera to show a quick live mirror preview in the notch area.</string>
     <key>NSCalendarsUsageDescription</key>
-    <string>DynamicNotch requires calendar access to display upcoming meetings and events.</string>
+    <string>DynamicNotch requires calendar access to display upcoming meetings and events in the notch.</string>
+    <key>NSRemindersUsageDescription</key>
+    <string>DynamicNotch requires reminders access to view and synchronize tasks.</string>
+    <key>NSAppleMusicUsageDescription</key>
+    <string>DynamicNotch accesses media player status to display currently playing tracks and playback controls.</string>
 </dict>
 </plist>

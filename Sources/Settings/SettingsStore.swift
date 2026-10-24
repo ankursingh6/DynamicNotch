@@ -98,6 +98,20 @@ public final class SettingsStore {
 
     private init() {}
 
+    // MARK: – Launch at Login
+
+    public func ensureLaunchAtLoginRegistered() {
+        if SMAppService.mainApp.status != .enabled {
+            do {
+                try SMAppService.mainApp.register()
+                defaults.set(true, forKey: Keys.launchAtLogin)
+                log.info("Auto-registered launch at login via SMAppService.mainApp")
+            } catch {
+                log.warning("Could not auto-register launch at login: \(error.localizedDescription)")
+            }
+        }
+    }
+
     private func applyLaunchAtLogin(_ enabled: Bool) {
         do {
             if enabled {
