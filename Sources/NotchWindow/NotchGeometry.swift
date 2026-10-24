@@ -27,7 +27,7 @@ public struct NotchGeometry: Sendable, Equatable {
 
     public var panelOrigin: CGPoint {
         CGPoint(
-            x: notchOrigin.x - (canvasSize.width - notchWidth) / 2,
+            x: (notchOrigin.x + notchWidth / 2) - canvasSize.width / 2,
             y: screenFrame.maxY - canvasSize.height
         )
     }
@@ -45,7 +45,7 @@ public struct NotchGeometry: Sendable, Equatable {
 
         var hasNotch = insets.top > 0
         var notchH: CGFloat = hasNotch ? insets.top : 34
-        var notchW: CGFloat = hasNotch ? max(160, notchH * 4.0) : 200
+        var notchW: CGFloat = hasNotch ? max(160, notchH * 4.0) : 180
         var notchX = frame.midX - notchW / 2
         var notchY = frame.maxY - notchH
 
@@ -61,8 +61,8 @@ public struct NotchGeometry: Sendable, Equatable {
             notchY = frame.maxY - notchH
         }
 
-        // Canvas: 620 × 270 accommodates the full expanded workspace (580 × 240) + spring padding.
-        let canvas = CGSize(width: 620, height: 270)
+        // Canvas: 700 × 360 accommodates the full expanded workspace (660 × 320) + spring overshoot.
+        let canvas = CGSize(width: 700, height: 360)
 
         return NotchGeometry(
             screenFrame:       frame,

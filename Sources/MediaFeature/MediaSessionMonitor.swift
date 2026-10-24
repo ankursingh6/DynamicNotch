@@ -55,6 +55,20 @@ public final class MediaSessionMonitor {
                 self.albumArtwork = nil
             }
         } else {
+            // Check if Music or Spotify is actually running before invoking AppleScript
+            let isMusicRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").isEmpty
+            let isSpotifyRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.spotify.client").isEmpty
+
+            guard isMusicRunning || isSpotifyRunning else {
+                if !self.title.isEmpty {
+                    self.title = ""
+                    self.artist = ""
+                    self.isPlaying = false
+                    self.playbackProgress = 0.0
+                }
+                return
+            }
+
             // Check via AppleScript for Spotify or Apple Music when NowPlayingInfo is unpopulated
             Task.detached(priority: .background) { [weak self] in
                 guard let self else { return }

@@ -5,8 +5,7 @@ import DesignSystem
 // MARK: – NotchContainerView
 
 /// The root SwiftUI view rendered inside NotchPanel.
-/// Fixed canvas size equals NotchGeometry.canvasSize (440 × 130).
-/// The animated pill lives at the top-centre; the canvas is transparent.
+/// Anchors the dynamic pill directly to the top display bezel.
 struct NotchContainerView: View {
 
     @ObservedObject var stateMachine: NotchStateMachine
@@ -16,29 +15,51 @@ struct NotchContainerView: View {
     // Derived pill geometry
     private var pillWidth: CGFloat {
         switch stateMachine.state {
-        case .collapsed, .collapsing: return geometry.notchWidth
-        case .hovered:               return geometry.notchWidth + 14
-        case .expanding, .expanded:  return 580
-        case .compactActivity:       return 280
+        case .collapsed, .collapsing:
+            return geometry.hasPhysicalNotch ? (geometry.notchWidth + 6) : 180
+        case .hovered:
+            return max(240, geometry.notchWidth + 40)
+        case .expanding, .expanded:
+            return 660
+        case .compactActivity:
+            return 320
         }
     }
 
     private var pillHeight: CGFloat {
         switch stateMachine.state {
-        case .collapsed, .collapsing: return geometry.notchHeight
-        case .hovered:               return geometry.notchHeight + 4
-        case .expanding, .expanded:  return 240
-        case .compactActivity:       return 48
+        case .collapsed, .collapsing:
+            return geometry.hasPhysicalNotch ? (geometry.notchHeight + 2) : 32
+        case .hovered:
+            return geometry.notchHeight + 10
+        case .expanding, .expanded:
+            return 320
+        case .compactActivity:
+            return 48
         }
     }
 
     private var cornerRadius: CGFloat {
         switch stateMachine.state {
-        case .collapsed, .collapsing: return geometry.notchHeight / 2
-        case .hovered:               return (geometry.notchHeight + 4) / 2
-        case .expanding, .expanded:  return 24
-        case .compactActivity:       return 24
+        case .collapsed, .collapsing:
+            return 12
+        case .hovered:
+            return 16
+        case .expanding, .expanded:
+            return 28
+        case .compactActivity:
+            return 22
         }
+    }
+
+    private var pillShape: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(
+            topLeadingRadius: 0,
+            bottomLeadingRadius: cornerRadius,
+            bottomTrailingRadius: cornerRadius,
+            topTrailingRadius: 0,
+            style: .continuous
+        )
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -51,10 +72,14 @@ struct NotchContainerView: View {
         VStack(spacing: 0) {
             pillContent
                 .frame(width: pillWidth, height: pillHeight)
-                .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .contentShape(pillShape)
                 .background(Color.notchBackground)
-                .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                .shadow(color: .black.opacity(0.38), radius: 12, y: 6)
+                .clipShape(pillShape)
+                .overlay(
+                    pillShape
+                        .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.8)
+                )
+                .shadow(color: .black.opacity(0.45), radius: 16, y: 8)
                 .animation(spring, value: stateMachine.state)
                 // Gestures
                 .onTapGesture { handleTap() }
@@ -63,7 +88,7 @@ struct NotchContainerView: View {
                     else      { stateMachine.hoverExited()  }
                 }
                 .gesture(swipeGesture)
-                // Click-outside-to-close: handled via NSPanel mouse-event passthrough
+
             Spacer(minLength: 0)
         }
         .frame(
@@ -91,16 +116,11 @@ struct NotchContainerView: View {
                 stateMachine: stateMachine,
                 registry: registry
             )
-            .transition(
-                .asymmetric(
-                    insertion: .opacity.combined(with: .scale(scale: 0.92, anchor: .top)),
-                    removal:   .opacity.combined(with: .scale(scale: 0.95, anchor: .top))
-                )
-            )
+            .transition(.opacity)
 
         case .compactActivity:
             NotchCompactActivityView(registry: registry)
-                .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                .transition(.opacity)
         }
     }
 

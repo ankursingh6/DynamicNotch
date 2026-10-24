@@ -10,13 +10,22 @@ public final class NotificationManager: Sendable {
     public static let shared = NotificationManager()
 
     private let log = AppLogger(category: "Notifications")
-    private let center = UNUserNotificationCenter.current()
+    private var center: UNUserNotificationCenter? {
+        guard Bundle.main.bundleIdentifier != nil else {
+            return nil
+        }
+        return UNUserNotificationCenter.current()
+    }
 
     private init() {}
 
     // MARK: – Authorization
 
     public func requestAuthorization() async {
+        guard let center else {
+            log.info("Running outside bundle — notification center unavailable")
+            return
+        }
         do {
             let granted = try await center.requestAuthorization(options: [.alert, .sound, .badge])
             log.info("Notification authorization: \(granted ? "granted" : "denied")")
@@ -26,7 +35,8 @@ public final class NotificationManager: Sendable {
     }
 
     public func authorizationStatus() async -> UNAuthorizationStatus {
-        await center.notificationSettings().authorizationStatus
+        guard let center else { return .notDetermined }
+        return await center.notificationSettings().authorizationStatus
     }
 
     // MARK: – Scheduling
@@ -38,6 +48,10 @@ public final class NotificationManager: Sendable {
         after interval: TimeInterval,
         sound: UNNotificationSound? = .default
     ) async {
+        guard let center else {
+            log.info("Notification [\(title): \(body)] triggered (bundle id not present, skipped UNNotificationCenter)")
+            return
+        }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
@@ -55,12 +69,14 @@ public final class NotificationManager: Sendable {
     }
 
     public func cancel(id: String) {
+        guard let center else { return }
         center.removePendingNotificationRequests(withIdentifiers: [id])
         center.removeDeliveredNotifications(withIdentifiers: [id])
         log.debug("Cancelled notification '\(id)'")
     }
 
     public func cancelAll() {
+        guard let center else { return }
         center.removeAllPendingNotificationRequests()
         center.removeAllDeliveredNotifications()
         log.debug("Cancelled all notifications")

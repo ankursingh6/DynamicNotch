@@ -28,6 +28,10 @@ public final class NotchPanelController {
     private var sleepObserver: NSObjectProtocol?
     private var wakeObserver: NSObjectProtocol?
 
+    // MARK: Click outside monitors
+    private var globalClickMonitor: Any?
+    private var localClickMonitor: Any?
+
     // MARK: – Init
 
     public init(stateMachine: NotchStateMachine, registry: FeatureRegistry) {
@@ -36,6 +40,7 @@ public final class NotchPanelController {
         self.panel = NotchPanel()
 
         setupPanel()
+        setupClickOutsideMonitors()
         observeScreenChanges()
         observeSleepWake()
     }
@@ -61,7 +66,7 @@ public final class NotchPanelController {
         .frame(width: geo.canvasSize.width, height: geo.canvasSize.height)
 
         let hosting = NSHostingView(rootView: root)
-        hosting.sizingOptions = []   // ← prevents hosting view from resizing window
+        hosting.sizingOptions = []   // prevents hosting view from resizing window
         hosting.translatesAutoresizingMaskIntoConstraints = false
 
         let container = NotchHitTestingContainerView()
@@ -83,6 +88,34 @@ public final class NotchPanelController {
 
         panel.orderFrontRegardless()
         log.info("Panel shown at \(geo.panelFrame)")
+    }
+
+    // MARK: – Click Outside Dismissal
+
+    private func setupClickOutsideMonitors() {
+        // Global monitor catches clicks outside our application in any other app
+        globalClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.stateMachine.state == .expanded else { return }
+                withAnimation(.notchSpring) {
+                    _ = self.stateMachine.transition(to: .collapsed)
+                }
+            }
+        }
+
+        // Local monitor catches clicks inside our transparent window canvas outside the pill
+        localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+            guard let self, self.stateMachine.state == .expanded else { return event }
+            let loc = event.locationInWindow
+            if let container = self.panel.contentView as? NotchHitTestingContainerView {
+                if !container.currentPillRect().contains(loc) {
+                    withAnimation(.notchSpring) {
+                        _ = self.stateMachine.transition(to: .collapsed)
+                    }
+                }
+            }
+            return event
+        }
     }
 
     // MARK: – Show / Hide
@@ -137,8 +170,9 @@ public final class NotchPanelController {
         }
     }
 
-    deinit {
-        // NotificationCenter block observers using weak self are safe to release
+    isolated deinit {
+        if let g = globalClickMonitor { NSEvent.removeMonitor(g) }
+        if let l = localClickMonitor { NSEvent.removeMonitor(l) }
     }
 }
 
@@ -147,44 +181,42 @@ public final class NotchPanelController {
 final class NotchHitTestingContainerView: NSView {
     weak var stateMachine: NotchStateMachine?
     var canvasSize: CGSize = .zero
-    var notchWidth: CGFloat = 200
-    var notchHeight: CGFloat = 38
+    var notchWidth: CGFloat = 179
+    var notchHeight: CGFloat = 32
 
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        guard let sm = stateMachine else { return super.hitTest(point) }
+    func currentPillRect() -> CGRect {
+        guard let sm = stateMachine else { return .zero }
 
         let currentWidth: CGFloat
         let currentHeight: CGFloat
         switch sm.state {
         case .collapsed, .collapsing:
-            currentWidth = notchWidth
-            currentHeight = notchHeight
+            currentWidth = notchWidth + 6
+            currentHeight = notchHeight + 2
         case .hovered:
-            currentWidth = notchWidth + 14
-            currentHeight = notchHeight + 4
+            currentWidth = max(240, notchWidth + 40)
+            currentHeight = notchHeight + 10
         case .expanding, .expanded:
-            currentWidth = 580
-            currentHeight = 240
+            currentWidth = 660
+            currentHeight = 320
         case .compactActivity:
-            currentWidth = 280
+            currentWidth = 320
             currentHeight = 48
         }
 
-        let pillRect = CGRect(
+        return CGRect(
             x: (canvasSize.width - currentWidth) / 2,
             y: canvasSize.height - currentHeight,
             width: currentWidth,
             height: currentHeight
         )
+    }
 
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let pillRect = currentPillRect()
         if pillRect.contains(point) {
             return super.hitTest(point)
-        } else {
-            if sm.state == .expanded {
-                sm.userRequestedCollapse()
-                sm.collapseDidComplete()
-            }
-            return nil
         }
+        return nil
     }
 }

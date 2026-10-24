@@ -1,81 +1,185 @@
 import SwiftUI
+import Combine
 import FeatureRegistry
 import DesignSystem
+import IOKit.ps
 
-// MARK: – Expanded notch panel
+// MARK: – Expanded Notch View
 
-/// The full expanded view. Shows a tab bar for registered features on the
-/// left and the active feature's content view on the right.
+/// The full expanded workspace for DynamicNotch (660 × 320 pt).
+/// Anchored flush against the MacBook top bezel.
+///
+/// Layout structure:
+///  • Top Notch Bar (38 pt):
+///      - Left ear (210 pt): Active feature title & icon
+///      - Center gap (190 pt): Leaves physical MacBook camera cutout completely unobstructed
+///      - Right ear (210 pt): Live clock, battery percentage pill, and collapse button
+///  • Horizontal Feature Strip (38 pt):
+///      - Pill buttons for all features (Media, Calendar, Notes, Tasks, Timer, Tray, Mirror)
+///  • Active Feature Canvas (230 pt):
+///      - Full, spacious, non-truncated content area
 struct NotchExpandedView: View {
 
     @ObservedObject var stateMachine: NotchStateMachine
     @ObservedObject var registry: FeatureRegistry
 
     @State private var selectedID: FeatureID? = nil
+    @State private var currentTime = ""
+    @State private var batteryPct: Int = 100
+    @State private var isCharging: Bool = false
+
+    private let timer = Timer.publish(every: 1.0, on: .main, in: .common).autoconnect()
+
+    private var activeModule: AnyFeatureModule? {
+        guard let id = selectedID else { return nil }
+        return registry.module(for: id)
+    }
 
     var body: some View {
-        HStack(spacing: 0) {
-            // ── Feature tab rail ─────────────────────────────────────────
-            VStack(spacing: 2) {
-                ForEach(registry.allModules(), id: \.id) { module in
-                    FeatureTabButton(
-                        symbolName: module.symbolName,
-                        label: module.displayName,
-                        isSelected: selectedID == module.id
-                    ) {
-                        selectFeature(module.id)
+        VStack(spacing: 0) {
+            // ── Top Notch Bar (Wraps around physical camera notch) ───────
+            HStack(spacing: 0) {
+                // Left Ear
+                HStack(spacing: 6) {
+                    if let mod = activeModule {
+                        Image(systemName: mod.symbolName)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color.notchAccent)
+                        Text(mod.displayName)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
                     }
+                    Spacer(minLength: 0)
                 }
+                .frame(width: 210, alignment: .leading)
+
+                // Center Notch Safety Gap (Matches 179pt physical camera cutout)
                 Spacer(minLength: 0)
-                // Close button
-                Button {
-                    withAnimation(.notchSpring) {
-                        stateMachine.userRequestedCollapse()
-                        stateMachine.collapseDidComplete()
+                    .frame(width: 190)
+
+                // Right Ear
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+
+                    // Clock
+                    Text(currentTime)
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundStyle(.white.opacity(0.65))
+
+                    // Battery Pill
+                    HStack(spacing: 3) {
+                        Image(systemName: isCharging ? "bolt.fill" : (batteryPct <= 20 ? "battery.25" : "battery.100"))
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(isCharging ? Color.green : (batteryPct <= 20 ? Color.red : Color.white.opacity(0.8)))
+                        Text("\(batteryPct)%")
+                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.85))
                     }
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.5))
-                        .frame(width: 26, height: 26)
-                        .background(Color.white.opacity(0.08), in: Circle())
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(Color.white.opacity(0.08), in: Capsule())
+
+                    // Close Button
+                    Button {
+                        withAnimation(.notchSpring) {
+                            _ = stateMachine.transition(to: .collapsed)
+                        }
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 16))
+                            .foregroundStyle(.white.opacity(0.45))
+                    }
+                    .buttonStyle(.plain)
+                    .help("Collapse DynamicNotch")
                 }
-                .buttonStyle(.plain)
-                .padding(.bottom, 6)
+                .frame(width: 210, alignment: .trailing)
             }
-            .frame(width: 40)
-            .padding(.vertical, 8)
+            .frame(height: 36)
+            .padding(.horizontal, 16)
+            .padding(.top, 2)
+
+            // ── Horizontal Feature Tabs ───────────────────────────────────
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(registry.allModules(), id: \.id) { module in
+                        FeatureTabPill(
+                            symbolName: module.symbolName,
+                            label: module.displayName,
+                            isSelected: selectedID == module.id
+                        ) {
+                            selectFeature(module.id)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 5)
+            }
 
             Divider()
                 .background(Color.notchDivider)
+                .padding(.horizontal, 16)
 
-            // ── Feature content ───────────────────────────────────────────
+            // ── Feature Content Canvas ────────────────────────────────────
             Group {
                 if let id = selectedID,
                    let view = registry.expandedView(for: id) {
                     view
-                        .id(id)   // forces SwiftUI to recreate on switch
-                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                        .id(id)
+                        .transition(.opacity)
                 } else {
                     placeholderView
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(Spacing.md)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
         }
         .onAppear {
-            // Auto-select first feature or current active one.
+            refreshSystemInfo()
             if let active = registry.activeFeatureID {
                 selectedID = active
             } else if let first = registry.registeredIDs.first {
                 selectFeature(first)
             }
         }
+        .onReceive(timer) { _ in
+            updateTimeOnly()
+        }
     }
 
     private func selectFeature(_ id: FeatureID) {
         selectedID = id
         Task { await registry.activate(id) }
+    }
+
+    private func updateTimeOnly() {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "h:mm a"
+        currentTime = formatter.string(from: Date())
+    }
+
+    private func refreshSystemInfo() {
+        updateTimeOnly()
+        readBattery()
+    }
+
+    private func readBattery() {
+        guard let snapshot = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let sources = IOPSCopyPowerSourcesList(snapshot)?.takeRetainedValue() as? [CFTypeRef] else {
+            return
+        }
+        for source in sources {
+            guard let desc = IOPSGetPowerSourceDescription(snapshot, source)?.takeUnretainedValue() as? [String: Any] else {
+                continue
+            }
+            let current = desc[kIOPSCurrentCapacityKey] as? Int ?? 100
+            let max = desc[kIOPSMaxCapacityKey] as? Int ?? 100
+            self.batteryPct = max > 0 ? Int((Double(current) / Double(max)) * 100) : 100
+            let state = desc[kIOPSPowerSourceStateKey] as? String ?? ""
+            self.isCharging = (state == kIOPSACPowerValue)
+            break
+        }
     }
 
     private var placeholderView: some View {
@@ -87,12 +191,13 @@ struct NotchExpandedView: View {
                 .font(.notchBody)
                 .foregroundStyle(.white.opacity(0.4))
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
-// MARK: – Tab button
+// MARK: – Feature Tab Pill
 
-private struct FeatureTabButton: View {
+private struct FeatureTabPill: View {
     let symbolName: String
     let label: String
     let isSelected: Bool
@@ -102,21 +207,30 @@ private struct FeatureTabButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbolName)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(isSelected ? .white : .white.opacity(0.45))
-                .frame(width: 28, height: 28)
-                .background(
-                    isSelected
-                        ? Color.notchAccent.opacity(0.25)
-                        : (isHovered ? Color.white.opacity(0.08) : .clear),
-                    in: RoundedRectangle(cornerRadius: CornerRadius.button, style: .continuous)
-                )
-                .scaleEffect(isHovered ? 1.08 : 1.0)
-                .animation(.notchSnap, value: isHovered)
+            HStack(spacing: 5) {
+                Image(systemName: symbolName)
+                    .font(.system(size: 11, weight: .medium))
+                Text(label)
+                    .font(.system(size: 11, weight: isSelected ? .semibold : .regular))
+            }
+            .foregroundStyle(isSelected ? .white : Color.white.opacity(0.65))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(
+                isSelected
+                    ? Color.notchAccent.opacity(0.28)
+                    : (isHovered ? Color.white.opacity(0.09) : Color.white.opacity(0.03)),
+                in: Capsule()
+            )
+            .overlay(
+                Capsule()
+                    .strokeBorder(
+                        isSelected ? Color.notchAccent.opacity(0.4) : Color.white.opacity(0.06),
+                        lineWidth: 0.8
+                    )
+            )
         }
         .buttonStyle(.plain)
-        .help(label)
         .onHover { isHovered = $0 }
     }
 }
