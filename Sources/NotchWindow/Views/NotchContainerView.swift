@@ -68,8 +68,15 @@ struct NotchContainerView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var spring: Animation {
-        reduceMotion ? .linear(duration: 0.12) : .notchSpring
+    private var isExpanded: Bool {
+        stateMachine.state == .expanded || stateMachine.state == .expanding
+    }
+
+    private var activeSpring: Animation {
+        if reduceMotion {
+            return .linear(duration: 0.15)
+        }
+        return isExpanded ? .notchExpand : .notchContract
     }
 
     var body: some View {
@@ -83,9 +90,13 @@ struct NotchContainerView: View {
                     pillShape
                         .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.8)
                 )
-                .shadow(color: .black.opacity(0.45), radius: 16, y: 8)
-                .animation(spring, value: stateMachine.state)
-                .animation(spring, value: registry.activeFeatureID)
+                .shadow(
+                    color: .black.opacity(isExpanded ? 0.45 : 0.15),
+                    radius: isExpanded ? 16 : 4,
+                    y: isExpanded ? 8 : 2
+                )
+                .animation(activeSpring, value: stateMachine.state)
+                .animation(.notchSnap, value: registry.activeFeatureID)
                 // Gestures
                 .onTapGesture { handleTap() }
                 .onHover { inside in
@@ -114,20 +125,27 @@ struct NotchContainerView: View {
     @ViewBuilder
     private var pillContent: some View {
         switch stateMachine.state {
-        case .collapsed, .collapsing:
+        case .collapsed, .collapsing, .hovered:
             NotchCollapsedView(registry: registry)
-                .transition(.opacity)
-
-        case .hovered:
-            NotchCollapsedView(registry: registry)
-                .transition(.opacity)
+                .transition(
+                    .asymmetric(
+                        insertion: .opacity.animation(.easeInOut(duration: 0.18).delay(0.08)),
+                        removal: .opacity.animation(.easeInOut(duration: 0.10))
+                    )
+                )
 
         case .expanding, .expanded:
             NotchExpandedView(
                 stateMachine: stateMachine,
                 registry: registry
             )
-            .transition(.opacity)
+            .transition(
+                .asymmetric(
+                    insertion: .opacity.combined(with: .scale(scale: 0.95, anchor: .top))
+                        .animation(.easeInOut(duration: 0.22).delay(0.06)),
+                    removal: .opacity.animation(.easeInOut(duration: 0.14))
+                )
+            )
 
         case .compactActivity:
             NotchCompactActivityView(registry: registry)
@@ -140,11 +158,11 @@ struct NotchContainerView: View {
     private func handleTap() {
         switch stateMachine.state {
         case .collapsed, .hovered:
-            withAnimation(spring) {
+            withAnimation(.notchExpand) {
                 _ = stateMachine.transition(to: .expanded)
             }
         case .expanded:
-            withAnimation(spring) {
+            withAnimation(.notchContract) {
                 _ = stateMachine.transition(to: .collapsed)
             }
         default:
@@ -157,12 +175,12 @@ struct NotchContainerView: View {
             .onEnded { value in
                 if value.translation.height < -15 {
                     // Swipe up → collapse
-                    withAnimation(spring) {
+                    withAnimation(.notchContract) {
                         _ = stateMachine.transition(to: .collapsed)
                     }
                 } else if value.translation.height > 15 {
                     // Swipe down → expand
-                    withAnimation(spring) {
+                    withAnimation(.notchExpand) {
                         _ = stateMachine.transition(to: .expanded)
                     }
                 }

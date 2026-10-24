@@ -25,7 +25,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // On launch, expand the Dynamic Notch with a fluid spring reveal
         // so the user immediately sees it in action!
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            withAnimation(.notchSpring) {
+            withAnimation(.notchExpand) {
                 _ = AppCoordinator.shared.stateMachine.transition(to: .expanded)
             }
         }
@@ -33,7 +33,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // Handles double-clicking the app in Finder / /Applications / Launchpad / Spotlight
     public func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        withAnimation(.notchSpring) {
+        withAnimation(.notchExpand) {
             _ = AppCoordinator.shared.stateMachine.transition(to: .expanded)
         }
         return true

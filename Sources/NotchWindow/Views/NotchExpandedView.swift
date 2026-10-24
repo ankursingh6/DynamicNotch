@@ -86,7 +86,7 @@ struct NotchExpandedView: View {
 
                     // Close Button
                     Button {
-                        withAnimation(.notchSpring) {
+                        withAnimation(.notchContract) {
                             _ = stateMachine.transition(to: .collapsed)
                         }
                     } label: {
@@ -158,7 +158,7 @@ struct NotchExpandedView: View {
     }
 
     private func selectFeature(_ id: FeatureID) {
-        withAnimation(.notchSpring) {
+        withAnimation(.notchSnap) {
             selectedID = id
             registry.setActiveFeatureIDSync(id)
         }

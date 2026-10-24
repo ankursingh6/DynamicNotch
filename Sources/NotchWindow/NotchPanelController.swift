@@ -113,10 +113,10 @@ public final class NotchPanelController {
         let targetFrame = geo.frame(for: state, isMirror: isMirror)
 
         if state == .collapsed {
-            // When collapsing, wait for the spring animation to fold up into the notch,
+            // When collapsing, wait for the smooth spring animation to fold up into the notch (340ms),
             // then shrink window to exact notch bezel so desktop below is 100% free!
             collapseResizeTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .milliseconds(250))
+                try? await Task.sleep(for: .milliseconds(340))
                 guard let self, !Task.isCancelled, self.stateMachine.state == .collapsed else { return }
                 self.applyPanelFrame(targetFrame)
             }
@@ -139,7 +139,7 @@ public final class NotchPanelController {
         globalClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, self.stateMachine.state == .expanded else { return }
-                withAnimation(.notchSpring) {
+                withAnimation(.notchContract) {
                     _ = self.stateMachine.transition(to: .collapsed)
                 }
             }
@@ -151,7 +151,7 @@ public final class NotchPanelController {
             let loc = event.locationInWindow
             if let container = self.panel.contentView as? NotchHitTestingContainerView {
                 if !container.currentPillRect().contains(loc) {
-                    withAnimation(.notchSpring) {
+                    withAnimation(.notchContract) {
                         _ = self.stateMachine.transition(to: .collapsed)
                     }
                 }
