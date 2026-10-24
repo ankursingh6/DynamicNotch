@@ -13,7 +13,7 @@ let package = Package(
         // ── Executable ────────────────────────────────────────────────────────
         .executableTarget(
             name: "DynamicNotch",
-            dependencies: ["AppCore"],
+            dependencies: ["AppCore", "Settings"],
             path: "Sources/DynamicNotch",
             exclude: ["Info.plist"]
         ),

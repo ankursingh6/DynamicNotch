@@ -64,7 +64,11 @@ public final class NotchPanelController {
         hosting.sizingOptions = []   // ← prevents hosting view from resizing window
         hosting.translatesAutoresizingMaskIntoConstraints = false
 
-        let container = NSView()
+        let container = NotchHitTestingContainerView()
+        container.stateMachine = stateMachine
+        container.canvasSize = geo.canvasSize
+        container.notchWidth = geo.notchWidth
+        container.notchHeight = geo.notchHeight
         container.wantsLayer = true
         container.layer?.backgroundColor = CGColor.clear
         panel.contentView = container
@@ -105,6 +109,11 @@ public final class NotchPanelController {
         guard let geo = NotchGeometry.preferred() else { return }
         geometry = geo
         panel.setFrame(geo.panelFrame, display: true)
+        if let container = panel.contentView as? NotchHitTestingContainerView {
+            container.canvasSize = geo.canvasSize
+            container.notchWidth = geo.notchWidth
+            container.notchHeight = geo.notchHeight
+        }
         log.info("Screen changed — repositioned panel to \(geo.panelFrame)")
     }
 
@@ -130,5 +139,52 @@ public final class NotchPanelController {
 
     deinit {
         // NotificationCenter block observers using weak self are safe to release
+    }
+}
+
+// MARK: – Hit testing container
+
+final class NotchHitTestingContainerView: NSView {
+    weak var stateMachine: NotchStateMachine?
+    var canvasSize: CGSize = .zero
+    var notchWidth: CGFloat = 200
+    var notchHeight: CGFloat = 38
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let sm = stateMachine else { return super.hitTest(point) }
+
+        let currentWidth: CGFloat
+        let currentHeight: CGFloat
+        switch sm.state {
+        case .collapsed, .collapsing:
+            currentWidth = notchWidth
+            currentHeight = notchHeight
+        case .hovered:
+            currentWidth = notchWidth + 16
+            currentHeight = notchHeight + 4
+        case .expanding, .expanded:
+            currentWidth = 390
+            currentHeight = 112
+        case .compactActivity:
+            currentWidth = 260
+            currentHeight = 52
+        }
+
+        let pillRect = CGRect(
+            x: (canvasSize.width - currentWidth) / 2,
+            y: canvasSize.height - currentHeight,
+            width: currentWidth,
+            height: currentHeight
+        )
+
+        if pillRect.contains(point) {
+            return super.hitTest(point)
+        } else {
+            if sm.state == .expanded {
+                sm.userRequestedCollapse()
+                sm.collapseDidComplete()
+            }
+            return nil
+        }
     }
 }

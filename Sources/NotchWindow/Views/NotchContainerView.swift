@@ -51,6 +51,7 @@ struct NotchContainerView: View {
         VStack(spacing: 0) {
             pillContent
                 .frame(width: pillWidth, height: pillHeight)
+                .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                 .background(Color.notchBackground)
                 .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                 .shadow(color: .black.opacity(0.4), radius: 8, y: 4)
