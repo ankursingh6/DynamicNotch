@@ -154,6 +154,44 @@ public final class TimerEngine {
         }
     }
 
+    public func addTime(_ interval: TimeInterval) {
+        guard engineState == .running || engineState == .paused else { return }
+        switch mode {
+        case .countdown(let rem):
+            let newRem = max(1, rem + interval)
+            initialDuration = max(1, initialDuration + interval)
+            mode = .countdown(remaining: newRem)
+            persistFireDate(Date().addingTimeInterval(newRem))
+            if engineState == .running {
+                runCountdown(total: newRem)
+            }
+        case .paused(let rem):
+            let newRem = max(1, rem + interval)
+            initialDuration = max(1, initialDuration + interval)
+            pausedRemaining = newRem
+            mode = .paused(remaining: newRem)
+            persistFireDate(Date().addingTimeInterval(newRem))
+        case .pomodoroWork(let rem):
+            let newRem = max(1, rem + interval)
+            initialDuration = max(1, initialDuration + interval)
+            mode = .pomodoroWork(remaining: newRem)
+            persistFireDate(Date().addingTimeInterval(newRem))
+            if engineState == .running {
+                runCountdown(total: newRem)
+            }
+        case .pomodoroBreak(let rem):
+            let newRem = max(1, rem + interval)
+            initialDuration = max(1, initialDuration + interval)
+            mode = .pomodoroBreak(remaining: newRem)
+            persistFireDate(Date().addingTimeInterval(newRem))
+            if engineState == .running {
+                runCountdown(total: newRem)
+            }
+        case .idle, .stopwatch:
+            break
+        }
+    }
+
     public func reset() {
         cancel()
         mode = .idle
