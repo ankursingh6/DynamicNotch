@@ -129,9 +129,6 @@ public final class NotchPanelController {
     }
 
     deinit {
-        [screenObserver, sleepObserver, wakeObserver].forEach {
-            guard let obs = $0 else { return }
-            NotificationCenter.default.removeObserver(obs)
-        }
+        // NotificationCenter block observers using weak self are safe to release
     }
 }

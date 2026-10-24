@@ -29,7 +29,7 @@ public final class PersistenceController {
         )
         do {
             container = try ModelContainer(for: schema, configurations: config)
-            log.info("SwiftData container initialised at: \(container.configurations.first?.url?.path ?? "unknown")")
+            log.info("SwiftData container initialised at: \(container.configurations.first?.url.path ?? "unknown")")
         } catch {
             log.fault("Fatal: could not create SwiftData container: \(error)")
             fatalError("SwiftData initialisation failed: \(error)")

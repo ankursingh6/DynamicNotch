@@ -15,61 +15,98 @@ let package = Package(
             name: "DynamicNotch",
             dependencies: ["AppCore"],
             path: "Sources/DynamicNotch",
-            resources: [.process("Resources")]
+            exclude: ["Info.plist"]
         ),
 
         // ── Foundation modules ────────────────────────────────────────────────
-        .target(name: "Diagnostics",     path: "Sources/Diagnostics"),
-        .target(name: "Notifications",   path: "Sources/Notifications",
-                dependencies: ["Diagnostics"]),
-        .target(name: "Persistence",     path: "Sources/Persistence",
-                dependencies: ["Diagnostics"]),
+        .target(
+            name: "Diagnostics",
+            path: "Sources/Diagnostics"
+        ),
+        .target(
+            name: "DesignSystem",
+            path: "Sources/DesignSystem"
+        ),
+        .target(
+            name: "Notifications",
+            dependencies: ["Diagnostics"],
+            path: "Sources/Notifications"
+        ),
+        .target(
+            name: "Persistence",
+            dependencies: ["Diagnostics"],
+            path: "Sources/Persistence"
+        ),
 
         // ── Feature protocol layer ─────────────────────────────────────────────
-        .target(name: "FeatureRegistry", path: "Sources/FeatureRegistry",
-                dependencies: ["Diagnostics"]),
+        .target(
+            name: "FeatureRegistry",
+            dependencies: ["Diagnostics"],
+            path: "Sources/FeatureRegistry"
+        ),
 
         // ── Notch window ──────────────────────────────────────────────────────
-        .target(name: "NotchWindow",     path: "Sources/NotchWindow",
-                dependencies: ["FeatureRegistry", "Diagnostics"]),
+        .target(
+            name: "NotchWindow",
+            dependencies: ["FeatureRegistry", "DesignSystem", "Diagnostics"],
+            path: "Sources/NotchWindow"
+        ),
 
         // ── Feature modules ───────────────────────────────────────────────────
-        .target(name: "MediaFeature",
-                dependencies: ["FeatureRegistry", "Diagnostics", "Notifications"],
-                path: "Sources/MediaFeature"),
-        .target(name: "CalendarFeature",
-                dependencies: ["FeatureRegistry", "Persistence", "Diagnostics", "Notifications"],
-                path: "Sources/CalendarFeature"),
-        .target(name: "NotesFeature",
-                dependencies: ["FeatureRegistry", "Persistence", "Diagnostics"],
-                path: "Sources/NotesFeature"),
-        .target(name: "TasksFeature",
-                dependencies: ["FeatureRegistry", "Persistence", "Diagnostics", "Notifications"],
-                path: "Sources/TasksFeature"),
-        .target(name: "TimerFeature",
-                dependencies: ["FeatureRegistry", "Persistence", "Diagnostics", "Notifications"],
-                path: "Sources/TimerFeature"),
-        .target(name: "TrayFeature",
-                dependencies: ["FeatureRegistry", "Persistence", "Diagnostics"],
-                path: "Sources/TrayFeature"),
-        .target(name: "MirrorFeature",
-                dependencies: ["FeatureRegistry", "Diagnostics"],
-                path: "Sources/MirrorFeature"),
-        .target(name: "SystemActivities",
-                dependencies: ["FeatureRegistry", "Diagnostics", "Notifications"],
-                path: "Sources/SystemActivities"),
+        .target(
+            name: "MediaFeature",
+            dependencies: ["FeatureRegistry", "DesignSystem", "Diagnostics", "Notifications"],
+            path: "Sources/MediaFeature"
+        ),
+        .target(
+            name: "CalendarFeature",
+            dependencies: ["FeatureRegistry", "DesignSystem", "Persistence", "Diagnostics", "Notifications"],
+            path: "Sources/CalendarFeature"
+        ),
+        .target(
+            name: "NotesFeature",
+            dependencies: ["FeatureRegistry", "DesignSystem", "Persistence", "Diagnostics"],
+            path: "Sources/NotesFeature"
+        ),
+        .target(
+            name: "TasksFeature",
+            dependencies: ["FeatureRegistry", "DesignSystem", "Persistence", "Diagnostics", "Notifications"],
+            path: "Sources/TasksFeature"
+        ),
+        .target(
+            name: "TimerFeature",
+            dependencies: ["FeatureRegistry", "DesignSystem", "Persistence", "Diagnostics", "Notifications"],
+            path: "Sources/TimerFeature"
+        ),
+        .target(
+            name: "TrayFeature",
+            dependencies: ["FeatureRegistry", "DesignSystem", "Persistence", "Diagnostics"],
+            path: "Sources/TrayFeature"
+        ),
+        .target(
+            name: "MirrorFeature",
+            dependencies: ["FeatureRegistry", "DesignSystem", "Diagnostics"],
+            path: "Sources/MirrorFeature"
+        ),
+        .target(
+            name: "SystemActivities",
+            dependencies: ["FeatureRegistry", "Diagnostics", "Notifications"],
+            path: "Sources/SystemActivities"
+        ),
 
         // ── Settings ──────────────────────────────────────────────────────────
-        .target(name: "Settings",
-                dependencies: ["FeatureRegistry", "Persistence", "Diagnostics"],
-                path: "Sources/Settings"),
+        .target(
+            name: "Settings",
+            dependencies: ["FeatureRegistry", "DesignSystem", "Persistence", "Diagnostics"],
+            path: "Sources/Settings"
+        ),
 
         // ── App coordinator (wires everything together) ───────────────────────
         .target(
             name: "AppCore",
             dependencies: [
                 "NotchWindow", "FeatureRegistry", "Persistence",
-                "Diagnostics", "Notifications",
+                "Diagnostics", "Notifications", "DesignSystem",
                 "MediaFeature", "CalendarFeature", "NotesFeature",
                 "TasksFeature", "TimerFeature", "TrayFeature",
                 "MirrorFeature", "SystemActivities", "Settings",
@@ -78,24 +115,36 @@ let package = Package(
         ),
 
         // ── Tests ─────────────────────────────────────────────────────────────
-        .testTarget(name: "NotchWindowTests",
-                    dependencies: ["NotchWindow"],
-                    path: "Tests/NotchWindowTests"),
-        .testTarget(name: "TimerFeatureTests",
-                    dependencies: ["TimerFeature", "Persistence"],
-                    path: "Tests/TimerFeatureTests"),
-        .testTarget(name: "PersistenceTests",
-                    dependencies: ["Persistence"],
-                    path: "Tests/PersistenceTests"),
-        .testTarget(name: "NotesFeatureTests",
-                    dependencies: ["NotesFeature", "Persistence"],
-                    path: "Tests/NotesFeatureTests"),
-        .testTarget(name: "TasksFeatureTests",
-                    dependencies: ["TasksFeature", "Persistence"],
-                    path: "Tests/TasksFeatureTests"),
-        .testTarget(name: "CalendarFeatureTests",
-                    dependencies: ["CalendarFeature"],
-                    path: "Tests/CalendarFeatureTests"),
+        .testTarget(
+            name: "NotchWindowTests",
+            dependencies: ["NotchWindow"],
+            path: "Tests/NotchWindowTests"
+        ),
+        .testTarget(
+            name: "TimerFeatureTests",
+            dependencies: ["TimerFeature", "Persistence"],
+            path: "Tests/TimerFeatureTests"
+        ),
+        .testTarget(
+            name: "PersistenceTests",
+            dependencies: ["Persistence"],
+            path: "Tests/PersistenceTests"
+        ),
+        .testTarget(
+            name: "NotesFeatureTests",
+            dependencies: ["NotesFeature", "Persistence"],
+            path: "Tests/NotesFeatureTests"
+        ),
+        .testTarget(
+            name: "TasksFeatureTests",
+            dependencies: ["TasksFeature", "Persistence"],
+            path: "Tests/TasksFeatureTests"
+        ),
+        .testTarget(
+            name: "CalendarFeatureTests",
+            dependencies: ["CalendarFeature"],
+            path: "Tests/CalendarFeatureTests"
+        ),
     ],
     swiftLanguageModes: [.v6]
 )

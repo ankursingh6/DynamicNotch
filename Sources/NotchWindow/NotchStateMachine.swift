@@ -55,6 +55,8 @@ public final class NotchStateMachine: ObservableObject {
 
     private var collapseTask: Task<Void, Never>?
 
+    public init() {}
+
     // MARK: – Transition
 
     /// Attempt a state transition; returns `true` if it was applied.

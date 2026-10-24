@@ -1,6 +1,6 @@
 import SwiftUI
 import FeatureRegistry
-import AppCore
+import DesignSystem
 
 // MARK: – Expanded notch panel
 
