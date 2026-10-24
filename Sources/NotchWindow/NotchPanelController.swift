@@ -71,6 +71,7 @@ public final class NotchPanelController {
 
         let container = NotchHitTestingContainerView()
         container.stateMachine = stateMachine
+        container.registry = registry
         container.canvasSize = geo.canvasSize
         container.notchWidth = geo.notchWidth
         container.notchHeight = geo.notchHeight
@@ -180,6 +181,7 @@ public final class NotchPanelController {
 
 final class NotchHitTestingContainerView: NSView {
     weak var stateMachine: NotchStateMachine?
+    weak var registry: FeatureRegistry?
     var canvasSize: CGSize = .zero
     var notchWidth: CGFloat = 179
     var notchHeight: CGFloat = 32
@@ -187,6 +189,7 @@ final class NotchHitTestingContainerView: NSView {
     func currentPillRect() -> CGRect {
         guard let sm = stateMachine else { return .zero }
 
+        let isMirror = registry?.activeFeatureID == .mirror
         let currentWidth: CGFloat
         let currentHeight: CGFloat
         switch sm.state {
@@ -197,8 +200,8 @@ final class NotchHitTestingContainerView: NSView {
             currentWidth = max(220, notchWidth + 30)
             currentHeight = notchHeight + 6
         case .expanding, .expanded:
-            currentWidth = 460
-            currentHeight = 160
+            currentWidth = isMirror ? 660 : 460
+            currentHeight = isMirror ? 320 : 160
         case .compactActivity:
             currentWidth = 260
             currentHeight = 42

@@ -61,8 +61,9 @@ public struct NotchGeometry: Sendable, Equatable {
             notchY = frame.maxY - notchH
         }
 
-        // Canvas: 500 × 195 accommodates the compact expanded workspace (460 × 160) + spring margin.
-        let canvas = CGSize(width: 500, height: 195)
+        // Canvas: 700 × 350 accommodates both the compact expanded workspace (460 × 160)
+        // and the 2x Camera Mirror workspace (660 × 320) + spring overshoot.
+        let canvas = CGSize(width: 700, height: 350)
 
         return NotchGeometry(
             screenFrame:       frame,

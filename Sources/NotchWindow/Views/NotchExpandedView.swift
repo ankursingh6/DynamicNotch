@@ -28,6 +28,10 @@ struct NotchExpandedView: View {
     @State private var batteryPct: Int = 100
     @State private var isCharging: Bool = false
 
+    private var isMirrorActive: Bool {
+        selectedID == .mirror || registry.activeFeatureID == .mirror
+    }
+
     private let timer = Timer.publish(every: 1.0, on: .main, in: .common).autoconnect()
 
     private var activeModule: AnyFeatureModule? {
@@ -52,11 +56,11 @@ struct NotchExpandedView: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .frame(width: 130, alignment: .leading)
+                .frame(width: isMirrorActive ? 220 : 130, alignment: .leading)
 
                 // Center Notch Safety Gap (Matches 179pt physical camera cutout)
                 Spacer(minLength: 0)
-                    .frame(width: 180)
+                    .frame(width: isMirrorActive ? 190 : 180)
 
                 // Right Ear
                 HStack(spacing: 6) {
@@ -93,10 +97,10 @@ struct NotchExpandedView: View {
                     .buttonStyle(.plain)
                     .help("Collapse DynamicNotch")
                 }
-                .frame(width: 130, alignment: .trailing)
+                .frame(width: isMirrorActive ? 220 : 130, alignment: .trailing)
             }
             .frame(height: 28)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, isMirrorActive ? 15 : 10)
             .padding(.top, 2)
 
             // ── Horizontal Feature Tabs ───────────────────────────────────
@@ -149,7 +153,10 @@ struct NotchExpandedView: View {
     }
 
     private func selectFeature(_ id: FeatureID) {
-        selectedID = id
+        withAnimation(.notchSpring) {
+            selectedID = id
+            registry.setActiveFeatureIDSync(id)
+        }
         Task { await registry.activate(id) }
     }
 

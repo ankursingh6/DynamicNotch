@@ -38,6 +38,11 @@ public final class FeatureRegistry: ObservableObject {
 
     // MARK: – Activation
 
+    /// Immediately update activeFeatureID synchronously to drive instant UI spring animations
+    public func setActiveFeatureIDSync(_ id: FeatureID) {
+        activeFeatureID = id
+    }
+
     /// Switch to the given feature. Deactivates the current one first.
     public func activate(_ id: FeatureID) async {
         guard let module = modules[id] else {

@@ -12,6 +12,10 @@ struct NotchContainerView: View {
     @ObservedObject var registry: FeatureRegistry
     let geometry: NotchGeometry
 
+    private var isMirrorActive: Bool {
+        registry.activeFeatureID == .mirror
+    }
+
     // Derived pill geometry
     private var pillWidth: CGFloat {
         switch stateMachine.state {
@@ -20,7 +24,7 @@ struct NotchContainerView: View {
         case .hovered:
             return max(220, geometry.notchWidth + 30)
         case .expanding, .expanded:
-            return 460
+            return isMirrorActive ? 660 : 460
         case .compactActivity:
             return 260
         }
@@ -33,7 +37,7 @@ struct NotchContainerView: View {
         case .hovered:
             return geometry.notchHeight + 6
         case .expanding, .expanded:
-            return 160
+            return isMirrorActive ? 320 : 160
         case .compactActivity:
             return 42
         }
@@ -46,7 +50,7 @@ struct NotchContainerView: View {
         case .hovered:
             return 14
         case .expanding, .expanded:
-            return 20
+            return isMirrorActive ? 28 : 20
         case .compactActivity:
             return 18
         }
@@ -81,6 +85,7 @@ struct NotchContainerView: View {
                 )
                 .shadow(color: .black.opacity(0.45), radius: 16, y: 8)
                 .animation(spring, value: stateMachine.state)
+                .animation(spring, value: registry.activeFeatureID)
                 // Gestures
                 .onTapGesture { handleTap() }
                 .onHover { inside in
