@@ -3,20 +3,20 @@ import SwiftUI
 // MARK: – Spring presets
 
 public extension Animation {
-    /// Standard notch open/close spring
+    /// Fluid, snappy native notch spring
     static let notchSpring = Animation.spring(
-        response: 0.42,
-        dampingFraction: 0.72,
+        response: 0.32,
+        dampingFraction: 0.82,
         blendDuration: 0
     )
     /// Snappier spring for micro-interactions
     static let notchSnap = Animation.spring(
-        response: 0.28,
-        dampingFraction: 0.78,
+        response: 0.22,
+        dampingFraction: 0.85,
         blendDuration: 0
     )
-    /// Slow reveal for content fade-in
-    static let notchReveal = Animation.easeInOut(duration: 0.22)
+    /// Smooth reveal for content fade-in
+    static let notchReveal = Animation.easeInOut(duration: 0.16)
 }
 
 // MARK: – Reduced-motion support

@@ -56,45 +56,50 @@ public final class MediaSessionMonitor {
             }
         } else {
             // Check via AppleScript for Spotify or Apple Music when NowPlayingInfo is unpopulated
-            checkActiveMusicApp()
-        }
-    }
-
-    private func checkActiveMusicApp() {
-        let script = """
-        if application "Music" is running then
-            tell application "Music"
-                if player state is playing then
-                    return (name of current track) & "|||" & (artist of current track) & "|||" & (player position as string) & "|||" & (duration of current track as string) & "|||playing"
-                else if player state is paused then
-                    return (name of current track) & "|||" & (artist of current track) & "|||" & (player position as string) & "|||" & (duration of current track as string) & "|||paused"
+            Task.detached(priority: .background) { [weak self] in
+                guard let self else { return }
+                var error: NSDictionary?
+                let script = """
+                if application "Music" is running then
+                    tell application "Music"
+                        if player state is playing then
+                            return (name of current track) & "|||" & (artist of current track) & "|||" & (player position as string) & "|||" & (duration of current track as string) & "|||playing"
+                        else if player state is paused then
+                            return (name of current track) & "|||" & (artist of current track) & "|||" & (player position as string) & "|||" & (duration of current track as string) & "|||paused"
+                        end if
+                    end tell
+                else if application "Spotify" is running then
+                    tell application "Spotify"
+                        if player state is playing then
+                            return (name of current track) & "|||" & (artist of current track) & "|||" & (player position as string) & "|||" & ((duration of current track) / 1000 as string) & "|||playing"
+                        else if player state is paused then
+                            return (name of current track) & "|||" & (artist of current track) & "|||" & (player position as string) & "|||" & ((duration of current track) / 1000 as string) & "|||paused"
+                        end if
+                    end tell
                 end if
-            end tell
-        else if application "Spotify" is running then
-            tell application "Spotify"
-                if player state is playing then
-                    return (name of current track) & "|||" & (artist of current track) & "|||" & (player position as string) & "|||" & ((duration of current track) / 1000 as string) & "|||playing"
-                else if player state is paused then
-                    return (name of current track) & "|||" & (artist of current track) & "|||" & (player position as string) & "|||" & ((duration of current track) / 1000 as string) & "|||paused"
-                end if
-            end tell
-        end if
-        return ""
-        """
+                return ""
+                """
+                if let appleScript = NSAppleScript(source: script) {
+                    let result = appleScript.executeAndReturnError(&error)
+                    if let stringValue = result.stringValue, !stringValue.isEmpty {
+                        let parts = stringValue.components(separatedBy: "|||")
+                        if parts.count >= 5 {
+                            let title = parts[0]
+                            let artist = parts[1]
+                            let pos = Double(parts[2]) ?? 0.0
+                            let dur = Double(parts[3]) ?? 0.0
+                            let isPlaying = parts[4] == "playing"
+                            let progress = dur > 0 ? min(1.0, max(0.0, pos / dur)) : 0.0
 
-        var error: NSDictionary?
-        if let appleScript = NSAppleScript(source: script) {
-            let result = appleScript.executeAndReturnError(&error)
-            if let stringValue = result.stringValue, !stringValue.isEmpty {
-                let parts = stringValue.components(separatedBy: "|||")
-                if parts.count >= 5 {
-                    self.title = parts[0]
-                    self.artist = parts[1]
-                    let pos = Double(parts[2]) ?? 0.0
-                    let dur = Double(parts[3]) ?? 0.0
-                    self.duration = dur
-                    self.playbackProgress = dur > 0 ? min(1.0, max(0.0, pos / dur)) : 0.0
-                    self.isPlaying = parts[4] == "playing"
+                            await MainActor.run {
+                                self.title = title
+                                self.artist = artist
+                                self.duration = dur
+                                self.playbackProgress = progress
+                                self.isPlaying = isPlaying
+                            }
+                        }
+                    }
                 }
             }
         }

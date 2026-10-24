@@ -43,31 +43,34 @@ public struct NotchGeometry: Sendable, Equatable {
         let insets = screen.safeAreaInsets           // macOS 12+
         let scale  = screen.backingScaleFactor
 
-        // Physical notch is indicated by a non-zero top safe area.
-        let hasNotch = insets.top > 0
+        var hasNotch = insets.top > 0
+        var notchH: CGFloat = hasNotch ? insets.top : 34
+        var notchW: CGFloat = hasNotch ? max(160, notchH * 4.0) : 200
+        var notchX = frame.midX - notchW / 2
+        var notchY = frame.maxY - notchH
 
-        // Height: use the safe-area inset; default 0 means no notch.
-        let notchH: CGFloat = hasNotch ? insets.top : 0
+        // Extract pixel-perfect physical notch rect from macOS auxiliary areas
+        if #available(macOS 12.0, *),
+           let left = screen.auxiliaryTopLeftArea,
+           let right = screen.auxiliaryTopRightArea,
+           left.width > 0 && right.width > 0 {
+            hasNotch = true
+            notchX = left.maxX
+            notchW = right.minX - left.maxX
+            notchH = left.height
+            notchY = frame.maxY - notchH
+        }
 
-        // Width: not exposed by a public API.
-        // Known device widths (logical points at 2× scale):
-        //   MBP 14"  ≈ 160 pt   MBP 16"  ≈ 174 pt
-        // We approximate proportionally from safe area height.
-        let notchW: CGFloat = hasNotch ? max(160, notchH * 4.0) : 0
-
-        let notchX = frame.midX - notchW / 2
-        let notchY = frame.maxY - notchH   // AppKit: y grows upward
-
-        // Canvas: 440 × 130 accommodates the largest expanded state + overshoot.
-        let canvas = CGSize(width: 440, height: 130)
+        // Canvas: 620 × 270 accommodates the full expanded workspace (580 × 240) + spring padding.
+        let canvas = CGSize(width: 620, height: 270)
 
         return NotchGeometry(
             screenFrame:       frame,
             scaleFactor:       scale,
             hasPhysicalNotch:  hasNotch,
             notchOrigin:       CGPoint(x: notchX, y: notchY),
-            notchWidth:        hasNotch ? notchW : 200,   // virtual handle width
-            notchHeight:       hasNotch ? notchH : 38,
+            notchWidth:        notchW,
+            notchHeight:       notchH,
             canvasSize:        canvas
         )
     }

@@ -16,28 +16,28 @@ struct NotchContainerView: View {
     // Derived pill geometry
     private var pillWidth: CGFloat {
         switch stateMachine.state {
-        case .collapsed:         return geometry.notchWidth
-        case .hovered:           return geometry.notchWidth + 16
-        case .expanding, .expanded: return 390
-        case .compactActivity:   return 260
-        case .collapsing:        return geometry.notchWidth
+        case .collapsed, .collapsing: return geometry.notchWidth
+        case .hovered:               return geometry.notchWidth + 14
+        case .expanding, .expanded:  return 580
+        case .compactActivity:       return 280
         }
     }
 
     private var pillHeight: CGFloat {
         switch stateMachine.state {
-        case .collapsed:         return geometry.notchHeight
-        case .hovered:           return geometry.notchHeight + 4
-        case .expanding, .expanded: return 112
-        case .compactActivity:   return 52
-        case .collapsing:        return geometry.notchHeight
+        case .collapsed, .collapsing: return geometry.notchHeight
+        case .hovered:               return geometry.notchHeight + 4
+        case .expanding, .expanded:  return 240
+        case .compactActivity:       return 48
         }
     }
 
     private var cornerRadius: CGFloat {
         switch stateMachine.state {
-        case .collapsed, .hovered, .collapsing: return geometry.notchHeight / 2
-        case .expanding, .expanded, .compactActivity: return 22
+        case .collapsed, .collapsing: return geometry.notchHeight / 2
+        case .hovered:               return (geometry.notchHeight + 4) / 2
+        case .expanding, .expanded:  return 24
+        case .compactActivity:       return 24
         }
     }
 
@@ -54,10 +54,8 @@ struct NotchContainerView: View {
                 .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                 .background(Color.notchBackground)
                 .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                .shadow(color: .black.opacity(0.4), radius: 8, y: 4)
-                .animation(spring, value: pillWidth)
-                .animation(spring, value: pillHeight)
-                .animation(spring, value: cornerRadius)
+                .shadow(color: .black.opacity(0.38), radius: 12, y: 6)
+                .animation(spring, value: stateMachine.state)
                 // Gestures
                 .onTapGesture { handleTap() }
                 .onHover { inside in
@@ -111,15 +109,12 @@ struct NotchContainerView: View {
     private func handleTap() {
         switch stateMachine.state {
         case .collapsed, .hovered:
-            stateMachine.userRequestedExpand()
-            // Drive the expand transition
             withAnimation(spring) {
-                stateMachine.expandDidComplete()
+                _ = stateMachine.transition(to: .expanded)
             }
         case .expanded:
             withAnimation(spring) {
-                stateMachine.userRequestedCollapse()
-                stateMachine.collapseDidComplete()
+                _ = stateMachine.transition(to: .collapsed)
             }
         default:
             break
@@ -127,19 +122,17 @@ struct NotchContainerView: View {
     }
 
     private var swipeGesture: some Gesture {
-        DragGesture(minimumDistance: 20)
+        DragGesture(minimumDistance: 15)
             .onEnded { value in
-                if value.translation.height < -20 {
+                if value.translation.height < -15 {
                     // Swipe up → collapse
                     withAnimation(spring) {
-                        stateMachine.userRequestedCollapse()
-                        stateMachine.collapseDidComplete()
+                        _ = stateMachine.transition(to: .collapsed)
                     }
-                } else if value.translation.height > 20 {
+                } else if value.translation.height > 15 {
                     // Swipe down → expand
                     withAnimation(spring) {
-                        stateMachine.userRequestedExpand()
-                        stateMachine.expandDidComplete()
+                        _ = stateMachine.transition(to: .expanded)
                     }
                 }
             }

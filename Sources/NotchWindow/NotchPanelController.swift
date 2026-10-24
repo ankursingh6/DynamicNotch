@@ -160,14 +160,14 @@ final class NotchHitTestingContainerView: NSView {
             currentWidth = notchWidth
             currentHeight = notchHeight
         case .hovered:
-            currentWidth = notchWidth + 16
+            currentWidth = notchWidth + 14
             currentHeight = notchHeight + 4
         case .expanding, .expanded:
-            currentWidth = 390
-            currentHeight = 112
+            currentWidth = 580
+            currentHeight = 240
         case .compactActivity:
-            currentWidth = 260
-            currentHeight = 52
+            currentWidth = 280
+            currentHeight = 48
         }
 
         let pillRect = CGRect(

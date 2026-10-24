@@ -18,12 +18,15 @@ public enum NotchState: Equatable, Sendable {
         // Normal open path
         case (.collapsed, .hovered),
              (.collapsed, .expanding),
-             (.hovered,   .expanding):
+             (.collapsed, .expanded),
+             (.hovered,   .expanding),
+             (.hovered,   .expanded):
             return true
         case (.expanding, .expanded):
             return true
         // Normal close path
         case (.expanded,  .collapsing),
+             (.expanded,  .collapsed),
              (.hovered,   .collapsed),
              (.expanding, .collapsed):   // cancelled before opening
             return true

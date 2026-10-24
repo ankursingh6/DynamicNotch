@@ -34,8 +34,8 @@ final class NotchStateTests: XCTestCase {
 
     func testInvalidTransitionPrevention() {
         let sm = NotchStateMachine()
-        // Cannot jump directly from collapsed to expanded without expanding
-        let result = sm.transition(to: .expanded)
+        // Cannot collapse when already collapsed
+        let result = sm.transition(to: .collapsing)
         XCTAssertFalse(result)
         XCTAssertEqual(sm.state, .collapsed)
     }
@@ -46,15 +46,15 @@ final class NotchStateTests: XCTestCase {
             screenFrame: fakeScreenFrame,
             scaleFactor: 2.0,
             hasPhysicalNotch: false,
-            notchOrigin: CGPoint(x: 620, y: 862),
+            notchOrigin: CGPoint(x: 620, y: 866),
             notchWidth: 200,
-            notchHeight: 38,
-            canvasSize: CGSize(width: 440, height: 130)
+            notchHeight: 34,
+            canvasSize: CGSize(width: 620, height: 270)
         )
 
         XCTAssertFalse(geo.hasPhysicalNotch)
-        XCTAssertEqual(geo.canvasSize.width, 440)
-        XCTAssertEqual(geo.panelFrame.width, 440)
-        XCTAssertEqual(geo.panelFrame.height, 130)
+        XCTAssertEqual(geo.canvasSize.width, 620)
+        XCTAssertEqual(geo.panelFrame.width, 620)
+        XCTAssertEqual(geo.panelFrame.height, 270)
     }
 }
