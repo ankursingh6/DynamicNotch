@@ -10,7 +10,9 @@ public final class MediaFeature: FeatureModule {
 
     public let monitor = MediaSessionMonitor()
 
-    public init() {}
+    public init() {
+        monitor.startMonitoring()
+    }
 
     public func activate() async {
         monitor.startMonitoring()

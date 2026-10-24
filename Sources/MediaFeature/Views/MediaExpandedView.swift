@@ -13,48 +13,62 @@ public struct MediaExpandedView: View {
     }
 
     public var body: some View {
-        HStack(spacing: Spacing.md) {
-            // Album art or fallback
+        HStack(spacing: 16) {
+            // Album art / Video thumbnail or fallback
             ZStack {
-                RoundedRectangle(cornerRadius: CornerRadius.button, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(Color.notchSurface)
-                    .frame(width: 72, height: 72)
 
                 if let image = monitor.albumArtwork {
                     Image(nsImage: image)
                         .resizable()
                         .aspectRatio(contentMode: .fill)
-                        .frame(width: 72, height: 72)
-                        .clipShape(RoundedRectangle(cornerRadius: CornerRadius.button, style: .continuous))
+                        .frame(width: 88, height: 88)
+                        .clipped()
                 } else {
                     Image(systemName: "music.note")
-                        .font(.system(size: IconSize.medium))
+                        .font(.system(size: 30))
                         .foregroundStyle(Color.notchSecondary)
                 }
             }
+            .frame(width: 88, height: 88)
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.35), radius: 6, y: 3)
 
-            VStack(alignment: .leading, spacing: Spacing.xs) {
-                // Title & Artist
+            VStack(alignment: .leading, spacing: 6) {
+                // Title
                 Text(monitor.title.isEmpty ? "No Media Playing" : monitor.title)
-                    .font(.notchTitle)
+                    .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(.white)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+
+                // Artist / Channel
+                Text(monitor.artist.isEmpty ? "Play media in Chrome, YouTube, Spotify, or Music" : monitor.artist)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.65))
                     .lineLimit(1)
 
-                Text(monitor.artist.isEmpty ? "Apple Music / Spotify" : monitor.artist)
-                    .font(.notchSubtitle)
-                    .foregroundStyle(Color.notchSecondary)
-                    .lineLimit(1)
-
-                // Progress Bar
+                // Progress Bar (Scrubber)
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule()
-                            .fill(Color.notchSurface)
-                            .frame(height: 4)
+                            .fill(Color.white.opacity(0.15))
+                            .frame(height: 5)
 
                         Capsule()
-                            .fill(Color.notchAccent)
-                            .frame(width: max(0, min(geo.size.width, geo.size.width * monitor.playbackProgress)), height: 4)
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color.notchAccent, Color.cyan],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: max(0, min(geo.size.width, geo.size.width * monitor.playbackProgress)), height: 5)
                     }
                     .contentShape(Rectangle())
                     .gesture(
@@ -65,40 +79,63 @@ public struct MediaExpandedView: View {
                             }
                     )
                 }
-                .frame(height: 8)
+                .frame(height: 6)
+                .padding(.top, 2)
 
-                // Controls
-                HStack(spacing: Spacing.lg) {
+                // Length & Time display (Elapsed / Total duration)
+                HStack {
+                    Text(monitor.formattedElapsedTime)
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .foregroundStyle(Color.white.opacity(0.65))
+
+                    Spacer()
+
+                    Text(monitor.formattedDuration)
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .foregroundStyle(Color.white.opacity(0.65))
+                }
+
+                // Playback Controls
+                HStack(spacing: 20) {
                     Button(action: { monitor.previousTrack() }) {
                         Image(systemName: "backward.fill")
                             .font(.system(size: 14))
-                            .foregroundStyle(isHoveringPrev ? .white : Color.notchSecondary)
+                            .foregroundStyle(isHoveringPrev ? .white : Color.white.opacity(0.7))
                             .scaleEffect(isHoveringPrev ? 1.15 : 1.0)
                     }
                     .buttonStyle(.plain)
                     .onHover { isHoveringPrev = $0 }
+                    .help("Previous Track")
 
                     Button(action: { monitor.togglePlayPause() }) {
-                        Image(systemName: monitor.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 18))
-                            .foregroundStyle(isHoveringPlay ? .white : Color.notchAccent)
-                            .scaleEffect(isHoveringPlay ? 1.15 : 1.0)
+                        ZStack {
+                            Circle()
+                                .fill(Color.notchAccent)
+                                .frame(width: 32, height: 32)
+                            Image(systemName: monitor.isPlaying ? "pause.fill" : "play.fill")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(.white)
+                        }
+                        .scaleEffect(isHoveringPlay ? 1.1 : 1.0)
                     }
                     .buttonStyle(.plain)
                     .onHover { isHoveringPlay = $0 }
+                    .help(monitor.isPlaying ? "Pause" : "Play")
 
                     Button(action: { monitor.nextTrack() }) {
                         Image(systemName: "forward.fill")
                             .font(.system(size: 14))
-                            .foregroundStyle(isHoveringNext ? .white : Color.notchSecondary)
+                            .foregroundStyle(isHoveringNext ? .white : Color.white.opacity(0.7))
                             .scaleEffect(isHoveringNext ? 1.15 : 1.0)
                     }
                     .buttonStyle(.plain)
                     .onHover { isHoveringNext = $0 }
+                    .help("Next Track")
                 }
                 .padding(.top, 2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(.vertical, 4)
     }
 }

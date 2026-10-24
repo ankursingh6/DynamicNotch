@@ -10,15 +10,23 @@ public struct MediaCompactView: View {
 
     public var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: "music.note")
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(Color.notchAccent)
+            if let image = monitor.albumArtwork {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: 16, height: 16)
+                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            } else {
+                Image(systemName: "music.note")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(Color.notchAccent)
+            }
 
             Text(monitor.title.isEmpty ? "Playing" : monitor.title)
                 .font(.notchCaption)
                 .foregroundStyle(.white)
                 .lineLimit(1)
-                .frame(maxWidth: 110, alignment: .leading)
+                .frame(maxWidth: 120, alignment: .leading)
 
             if monitor.isPlaying {
                 EqualizerBars()
