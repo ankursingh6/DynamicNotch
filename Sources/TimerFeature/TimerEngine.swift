@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import Diagnostics
 import Notifications
 
@@ -38,6 +39,10 @@ public final class TimerEngine {
         engineState == .running || engineState == .paused
     }
 
+    public var isLiveActive: Bool {
+        engineState == .running || engineState == .paused || engineState == .finished
+    }
+
     public var progress: Double {
         guard initialDuration > 0 else { return 0 }
         switch mode {
@@ -49,6 +54,7 @@ public final class TimerEngine {
     }
 
     private var runTask: Task<Void, Never>? = nil
+    private var autoDismissTask: Task<Void, Never>? = nil
     private var startInstant: ContinuousClock.Instant? = nil
     private var initialDuration: TimeInterval = 0
     private var pausedRemaining: TimeInterval = 0
@@ -157,12 +163,16 @@ public final class TimerEngine {
     public func cancel() {
         runTask?.cancel()
         runTask = nil
+        autoDismissTask?.cancel()
+        autoDismissTask = nil
         clearFireDate()
         engineState = .idle
     }
 
     private func runCountdown(total: TimeInterval) {
         runTask?.cancel()
+        autoDismissTask?.cancel()
+        autoDismissTask = nil
         let clock = ContinuousClock()
         let baseInstant = ContinuousClock.now
         self.startInstant = baseInstant
@@ -214,14 +224,27 @@ public final class TimerEngine {
     private func finishCountdown() async {
         clearFireDate()
         engineState = .finished
+        mode = .countdown(remaining: 0)
 
+        // 1. Play audible alarm chime sequence (repeats 3 times)
+        playAlarmSound()
+
+        // 2. Schedule push notification
         Task {
             await NotificationManager.shared.schedule(
                 id: "timer.finished",
-                title: "Timer Completed",
-                body: "Your countdown has ended.",
+                title: "Timer Completed ⏱",
+                body: "Time is up! Your countdown has ended.",
                 after: 0.1
             )
+        }
+
+        // 3. Auto-dismiss alarm after 15 seconds if not dismissed manually
+        autoDismissTask?.cancel()
+        autoDismissTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(15))
+            guard let self, !Task.isCancelled, self.engineState == .finished else { return }
+            self.cancel()
         }
 
         // Handle Pomodoro transition
@@ -239,8 +262,17 @@ public final class TimerEngine {
             engineState = .finished
             return
         }
+    }
 
-        mode = .countdown(remaining: 0)
+    private func playAlarmSound() {
+        Task { @MainActor in
+            for _ in 0..<3 {
+                if let sound = NSSound(named: "Glass") ?? NSSound(named: "Ping") {
+                    sound.play()
+                }
+                try? await Task.sleep(for: .milliseconds(450))
+            }
+        }
     }
 
     private func recoverFromWake() {

@@ -61,7 +61,7 @@ public final class NotchPanelController {
         let initialFrame = geo.frame(
             for: stateMachine.state,
             isMirror: registry.activeFeatureID == .mirror,
-            isTimerActive: TimerEngine.shared.isRunningOrPaused
+            isTimerActive: TimerEngine.shared.isLiveActive
         )
         panel.setFrame(initialFrame, display: false)
 
@@ -126,7 +126,7 @@ public final class NotchPanelController {
         collapseResizeTask?.cancel()
         collapseResizeTask = nil
 
-        let isTimerActive = TimerEngine.shared.isRunningOrPaused
+        let isTimerActive = TimerEngine.shared.isLiveActive
         let targetFrame = geo.frame(for: state, isMirror: isMirror, isTimerActive: isTimerActive)
 
         if state == .collapsed && !isTimerActive {
@@ -203,7 +203,7 @@ public final class NotchPanelController {
     private func handleScreenChange() {
         guard let geo = NotchGeometry.preferred() else { return }
         geometry = geo
-        let isTimerActive = TimerEngine.shared.isRunningOrPaused
+        let isTimerActive = TimerEngine.shared.isLiveActive
         let frame = geo.frame(
             for: stateMachine.state,
             isMirror: registry.activeFeatureID == .mirror,
@@ -259,7 +259,7 @@ final class NotchHitTestingContainerView: NSView {
         guard let sm = stateMachine else { return .zero }
 
         let isMirror = registry?.activeFeatureID == .mirror
-        let isTimerActive = TimerEngine.shared.isRunningOrPaused
+        let isTimerActive = TimerEngine.shared.isLiveActive
         let currentWidth: CGFloat
         let currentHeight: CGFloat
         switch sm.state {

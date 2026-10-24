@@ -19,7 +19,7 @@ struct NotchContainerView: View {
     }
 
     private var isTimerActive: Bool {
-        timerEngine.isRunningOrPaused
+        timerEngine.isLiveActive
     }
 
     // Derived pill geometry
@@ -112,7 +112,7 @@ struct NotchContainerView: View {
                     y: isExpanded ? 8 : 2
                 )
                 .animation(activeSpring, value: stateMachine.state)
-                .animation(activeSpring, value: timerEngine.isRunningOrPaused)
+                .animation(activeSpring, value: timerEngine.isLiveActive)
                 .animation(.notchSnap, value: registry.activeFeatureID)
                 // Gestures
                 .onTapGesture { handleTap() }

@@ -30,7 +30,10 @@ public struct TimerExpandedView: View {
                 // Controls
                 HStack(spacing: 5) {
                     if selectedTab == 0 {
-                        if engine.engineState == .running {
+                        if engine.engineState == .finished {
+                            Button("Dismiss Alarm") { engine.cancel() }
+                                .buttonStyle(NotchActionButtonStyle(backgroundColor: Color.red))
+                        } else if engine.engineState == .running {
                             Button("Pause") { engine.pause() }
                                 .buttonStyle(NotchActionButtonStyle(backgroundColor: Color.orange))
                         } else if engine.engineState == .paused {
@@ -38,7 +41,7 @@ public struct TimerExpandedView: View {
                                 .buttonStyle(NotchActionButtonStyle(backgroundColor: Color.notchAccent))
                         }
 
-                        if engine.engineState != .idle {
+                        if engine.engineState != .idle && engine.engineState != .finished {
                             Button("Cancel") { engine.cancel() }
                                 .buttonStyle(NotchActionButtonStyle(backgroundColor: Color.notchSurface))
                         }
