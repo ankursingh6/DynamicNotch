@@ -2,6 +2,7 @@ import SwiftUI
 import FeatureRegistry
 import DesignSystem
 import TimerFeature
+import MediaFeature
 
 // MARK: – NotchContainerView
 
@@ -13,6 +14,7 @@ struct NotchContainerView: View {
     @ObservedObject var registry: FeatureRegistry
     let geometry: NotchGeometry
     let timerEngine: TimerEngine = .shared
+    let mediaMonitor: MediaSessionMonitor = .shared
 
     private var isMirrorActive: Bool {
         registry.activeFeatureID == .mirror
@@ -22,18 +24,27 @@ struct NotchContainerView: View {
         timerEngine.isLiveActive
     }
 
+    private var isMediaPlaying: Bool {
+        mediaMonitor.isPlaying
+    }
+
+    // Show the wide left+right ear layout when timer OR music is active
+    private var showLiveEars: Bool {
+        isTimerActive || isMediaPlaying
+    }
+
     // Derived pill geometry
     private var pillWidth: CGFloat {
         switch stateMachine.state {
         case .collapsed, .collapsing:
-            if isTimerActive {
+            if showLiveEars {
                 let earWidth: CGFloat = 78
                 let centerGap = geometry.hasPhysicalNotch ? geometry.notchWidth : 170
                 return centerGap + (earWidth * 2) + 16
             }
             return geometry.hasPhysicalNotch ? (geometry.notchWidth + 4) : 170
         case .hovered:
-            if isTimerActive {
+            if showLiveEars {
                 let earWidth: CGFloat = 84
                 let centerGap = geometry.hasPhysicalNotch ? geometry.notchWidth : 170
                 return centerGap + (earWidth * 2) + 24
@@ -113,6 +124,7 @@ struct NotchContainerView: View {
                 )
                 .animation(activeSpring, value: stateMachine.state)
                 .animation(activeSpring, value: timerEngine.isLiveActive)
+                .animation(activeSpring, value: mediaMonitor.isPlaying)
                 .animation(.notchSnap, value: registry.activeFeatureID)
                 // Gestures
                 .onTapGesture { handleTap() }

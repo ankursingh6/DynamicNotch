@@ -11,15 +11,18 @@ public final class MediaFeature: FeatureModule {
     public let monitor = MediaSessionMonitor.shared
 
     public init() {
+        // Start the shared monitor once — it runs for the lifetime of the app
         monitor.startMonitoring()
     }
 
     public func activate() async {
+        // Ensure monitoring is running (idempotent — startMonitoring guards against double-start)
         monitor.startMonitoring()
     }
 
     public func deactivate() async {
-        monitor.stopMonitoring()
+        // Do NOT stop the shared monitor — other parts of the app (collapsed notch live activity)
+        // rely on it continuously. Monitoring persists until the app quits.
     }
 
     public func makeExpandedView() -> AnyView {
