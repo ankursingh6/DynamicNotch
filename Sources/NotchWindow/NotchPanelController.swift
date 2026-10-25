@@ -35,6 +35,8 @@ public final class NotchPanelController {
     // MARK: Click outside monitors
     private var globalClickMonitor: Any?
     private var localClickMonitor: Any?
+    private var globalDragMonitor: Any?
+    private var globalMouseUpMonitor: Any?
 
     // MARK: – Init
 
@@ -45,6 +47,7 @@ public final class NotchPanelController {
 
         setupPanel()
         setupClickOutsideMonitors()
+        setupDragMonitors()
         observeScreenChanges()
         observeSleepWake()
     }
@@ -164,13 +167,17 @@ public final class NotchPanelController {
         }
     }
 
-    // MARK: – Click Outside Dismissal
+    // MARK: – Click Outside Dismissal & Drag Handling
 
     private func setupClickOutsideMonitors() {
         // Global monitor catches clicks outside our application in any other app
         globalClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, self.stateMachine.state == .expanded else { return }
+                // If Tray is the active tab or drag lock is active, do not collapse when user clicks outside (e.g. to select files in Finder)
+                if self.registry.activeFeatureID == .tray || self.stateMachine.isDragLocked {
+                    return
+                }
                 withAnimation(.notchContract) {
                     _ = self.stateMachine.transition(to: .collapsed)
                 }
@@ -183,12 +190,37 @@ public final class NotchPanelController {
             let loc = event.locationInWindow
             if let container = self.panel.contentView as? NotchHitTestingContainerView {
                 if !container.currentPillRect().contains(loc) {
+                    if self.registry.activeFeatureID == .tray || self.stateMachine.isDragLocked {
+                        return event
+                    }
                     withAnimation(.notchContract) {
                         _ = self.stateMachine.transition(to: .collapsed)
                     }
                 }
             }
             return event
+        }
+    }
+
+    private func setupDragMonitors() {
+        // Detect global mouse dragging (e.g., dragging files from Finder or desktop)
+        globalDragMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDragged]) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if self.registry.activeFeatureID == .tray && self.stateMachine.state == .expanded {
+                    self.stateMachine.lockForDrag()
+                }
+            }
+        }
+
+        // When mouse releases, unlock drag state after a slight delay
+        globalMouseUpMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp]) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                // Keep unlocked after mouse up
+                try? await Task.sleep(for: .milliseconds(500))
+                self.stateMachine.unlockDrag()
+            }
         }
     }
 

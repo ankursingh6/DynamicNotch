@@ -56,6 +56,10 @@ public final class NotchStateMachine: ObservableObject {
     /// How long to wait after hover exit before collapsing (seconds).
     public var hoverCollapseDelay: TimeInterval = 0.3
 
+    /// When true (e.g. Tray drag in progress), all auto-collapse triggers are suppressed
+    /// until the drag ends and the mouse button is released.
+    @Published public var isDragLocked: Bool = false
+
     private var collapseTask: Task<Void, Never>?
 
     public init() {}
@@ -80,6 +84,7 @@ public final class NotchStateMachine: ObservableObject {
 
     public func hoverExited() {
         guard state == .hovered else { return }
+        guard !isDragLocked else { return }  // ← Tray drag: keep open
         collapseTask = Task { [weak self] in
             guard let self else { return }
             try? await Task.sleep(for: .seconds(hoverCollapseDelay))
@@ -117,5 +122,19 @@ public final class NotchStateMachine: ObservableObject {
 
     public func dismissCompactActivity() {
         transition(to: .collapsed)
+    }
+
+    // MARK: – Drag lock helpers (called by NotchPanelController)
+
+    /// Lock: suppress all auto-collapse while a drag is underway.
+    public func lockForDrag() {
+        isDragLocked = true
+        collapseTask?.cancel()
+        collapseTask = nil
+    }
+
+    /// Unlock: called when mouseUp fires after a drag ends.
+    public func unlockDrag() {
+        isDragLocked = false
     }
 }
