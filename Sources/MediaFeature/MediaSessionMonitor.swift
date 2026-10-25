@@ -27,13 +27,24 @@ public struct NowPlayingSnapshot: Sendable {
     }
 }
 
+public extension Notification.Name {
+    static let mediaPlaybackStateDidChange = Notification.Name("com.dynamicnotch.mediaPlaybackStateDidChange")
+}
+
 @MainActor
 @Observable
 public final class MediaSessionMonitor {
+    public static let shared = MediaSessionMonitor()
     public var title: String = ""
     public var artist: String = ""
     public var albumArtwork: NSImage? = nil
-    public var isPlaying: Bool = false
+    public var isPlaying: Bool = false {
+        didSet {
+            if oldValue != isPlaying {
+                NotificationCenter.default.post(name: .mediaPlaybackStateDidChange, object: self)
+            }
+        }
+    }
     public var playbackProgress: Double = 0.0  // 0.0 ... 1.0
     public var duration: TimeInterval = 0.0
     public var elapsedTime: TimeInterval = 0.0

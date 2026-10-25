@@ -3,6 +3,7 @@ import SwiftUI
 import Combine
 import FeatureRegistry
 import TimerFeature
+import MediaFeature
 import Diagnostics
 
 // MARK: – NotchPanelController
@@ -61,7 +62,8 @@ public final class NotchPanelController {
         let initialFrame = geo.frame(
             for: stateMachine.state,
             isMirror: registry.activeFeatureID == .mirror,
-            isTimerActive: TimerEngine.shared.isLiveActive
+            isTimerActive: TimerEngine.shared.isLiveActive,
+            isMediaPlaying: MediaSessionMonitor.shared.isPlaying
         )
         panel.setFrame(initialFrame, display: false)
 
@@ -119,6 +121,17 @@ public final class NotchPanelController {
                 )
             }
             .store(in: &cancellables)
+
+        NotificationCenter.default.publisher(for: .mediaPlaybackStateDidChange)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.handleStateOrFeatureChange(
+                    state: self.stateMachine.state,
+                    isMirror: self.registry.activeFeatureID == .mirror
+                )
+            }
+            .store(in: &cancellables)
     }
 
     private func handleStateOrFeatureChange(state: NotchState, isMirror: Bool) {
@@ -127,9 +140,11 @@ public final class NotchPanelController {
         collapseResizeTask = nil
 
         let isTimerActive = TimerEngine.shared.isLiveActive
-        let targetFrame = geo.frame(for: state, isMirror: isMirror, isTimerActive: isTimerActive)
+        let isMediaPlaying = MediaSessionMonitor.shared.isPlaying
+        let targetFrame = geo.frame(for: state, isMirror: isMirror, isTimerActive: isTimerActive, isMediaPlaying: isMediaPlaying)
+        let showLiveEars = isTimerActive || isMediaPlaying
 
-        if state == .collapsed && !isTimerActive {
+        if state == .collapsed && !showLiveEars {
             // When collapsing to idle, wait for the smooth spring animation to fold up into the notch (340ms),
             // then shrink window to exact notch bezel so desktop below is 100% free!
             collapseResizeTask = Task { @MainActor [weak self] in
@@ -207,7 +222,8 @@ public final class NotchPanelController {
         let frame = geo.frame(
             for: stateMachine.state,
             isMirror: registry.activeFeatureID == .mirror,
-            isTimerActive: isTimerActive
+            isTimerActive: isTimerActive,
+            isMediaPlaying: MediaSessionMonitor.shared.isPlaying
         )
         applyPanelFrame(frame)
         if let container = panel.contentView as? NotchHitTestingContainerView {
@@ -260,14 +276,16 @@ final class NotchHitTestingContainerView: NSView {
 
         let isMirror = registry?.activeFeatureID == .mirror
         let isTimerActive = TimerEngine.shared.isLiveActive
+        let isMediaPlaying = MediaSessionMonitor.shared.isPlaying
+        let showLiveEars = isTimerActive || isMediaPlaying
         let currentWidth: CGFloat
         let currentHeight: CGFloat
         switch sm.state {
         case .collapsed, .collapsing:
-            currentWidth = isTimerActive ? (notchWidth + 156 + 16) : (notchWidth + 4)
+            currentWidth = showLiveEars ? (notchWidth + 156 + 16) : (notchWidth + 4)
             currentHeight = notchHeight + 1
         case .hovered:
-            currentWidth = isTimerActive ? (notchWidth + 168 + 24) : max(220, notchWidth + 30)
+            currentWidth = showLiveEars ? (notchWidth + 168 + 24) : max(220, notchWidth + 30)
             currentHeight = notchHeight + 6
         case .expanding, .expanded:
             currentWidth = isMirror ? 660 : 460

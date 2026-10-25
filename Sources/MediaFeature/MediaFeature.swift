@@ -8,7 +8,7 @@ public final class MediaFeature: FeatureModule {
     public var displayName: String { "Media" }
     public var symbolName: String { "music.note" }
 
-    public let monitor = MediaSessionMonitor()
+    public let monitor = MediaSessionMonitor.shared
 
     public init() {
         monitor.startMonitoring()

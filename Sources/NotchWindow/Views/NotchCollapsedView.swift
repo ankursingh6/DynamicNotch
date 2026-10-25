@@ -1,6 +1,7 @@
 import SwiftUI
 import FeatureRegistry
 import TimerFeature
+import MediaFeature
 import DesignSystem
 
 // MARK: – Collapsed pill
@@ -11,6 +12,7 @@ struct NotchCollapsedView: View {
     @ObservedObject var registry: FeatureRegistry
     let notchWidth: CGFloat
     let timerEngine: TimerEngine = .shared
+    let mediaMonitor: MediaSessionMonitor = .shared
 
     var body: some View {
         if timerEngine.isLiveActive {
@@ -72,6 +74,41 @@ struct NotchCollapsedView: View {
                     timerEngine.cancel()
                 }
             }
+        } else if mediaMonitor.isPlaying {
+            // ── Music Live Activity: Left of physical notch ──────────────────
+            HStack(spacing: 0) {
+                // Left Wing: Equalizer animation + song title
+                HStack(spacing: 5) {
+                    CollapsedEqualizerBars()
+                    Text(mediaMonitor.title.isEmpty ? "Playing" : mediaMonitor.title)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                .frame(width: 78, alignment: .leading)
+                .padding(.leading, 12)
+
+                // Center Notch Safety Gap
+                Spacer(minLength: 0)
+                    .frame(width: notchWidth)
+
+                // Right Wing: Mini circular playback progress arc
+                HStack {
+                    ZStack {
+                        Circle()
+                            .stroke(Color.white.opacity(0.18), lineWidth: 2)
+                        Circle()
+                            .trim(from: 0, to: mediaMonitor.playbackProgress)
+                            .stroke(Color.notchAccent, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                    }
+                    .frame(width: 13, height: 13)
+                }
+                .frame(width: 78, alignment: .trailing)
+                .padding(.trailing, 12)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let activeID = registry.activeFeatureID,
                   let view = registry.compactView(for: activeID) {
             view
@@ -92,6 +129,34 @@ struct NotchCollapsedView: View {
                     .padding(.bottom, 2)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+// MARK: – Collapsed mini equalizer bars (3-bar animated audio indicator)
+
+private struct CollapsedEqualizerBars: View {
+    @State private var h1: CGFloat = 3
+    @State private var h2: CGFloat = 8
+    @State private var h3: CGFloat = 5
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 1.5) {
+            RoundedRectangle(cornerRadius: 1)
+                .fill(Color.notchAccent)
+                .frame(width: 2, height: h1)
+            RoundedRectangle(cornerRadius: 1)
+                .fill(Color.notchAccent)
+                .frame(width: 2, height: h2)
+            RoundedRectangle(cornerRadius: 1)
+                .fill(Color.notchAccent)
+                .frame(width: 2, height: h3)
+        }
+        .frame(height: 10)
+        .onAppear {
+            withAnimation(.easeInOut(duration: 0.38).repeatForever(autoreverses: true)) { h1 = 10 }
+            withAnimation(.easeInOut(duration: 0.52).repeatForever(autoreverses: true)) { h2 = 3 }
+            withAnimation(.easeInOut(duration: 0.44).repeatForever(autoreverses: true)) { h3 = 9 }
         }
     }
 }
