@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DynamicNotch — Dynamic Island Productivity Hub for macOS</title>
+  <meta name="description" content="Transform your MacBook notch into a sleek, native Dynamic Island with live Apple Music & Spotify controls, custom timers, calendar, notes, tasks, file tray, and camera mirror." />
+  <link rel="icon" type="image/png" href="icon.png" />
+  <style>
+    :root {
+      --bg: #07090d;
+      --surface: rgba(255, 255, 255, 0.05);
+      --border: rgba(255, 255, 255, 0.12);
+      --text: #f5f7fa;
+      --muted: #98a2b3;
+      --accent: #3b82f6;
+      --accent-glow: rgba(59, 130, 246, 0.35);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at 50% -10%, rgba(59, 130, 246, 0.18), transparent 45%), var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 48px 24px 80px;
+    }
+    .hero {
+      text-align: center;
+      padding: 32px 0 48px;
+    }
+    .app-icon {
+      width: 96px;
+      height: 96px;
+      border-radius: 22px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), 0 0 40px var(--accent-glow);
+      margin-bottom: 24px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 16px;
+    }
+    h1 {
+      font-size: clamp(2.2rem, 5vw, 3.4rem);
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      margin-bottom: 14px;
+    }
+    .subtitle {
+      font-size: 1.125rem;
+      color: var(--muted);
+      max-width: 640px;
+      margin: 0 auto 32px;
+    }
+    .actions {
+      display: flex;
+      gap: 14px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 13px 24px;
+      border-radius: 999px;
+      font-weight: 600;
+      font-size: 15px;
+      text-decoration: none;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      box-shadow: 0 10px 30px var(--accent-glow);
+    }
+    .btn-primary:hover { transform: translateY(-1px); background: #2563eb; }
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover { transform: translateY(-1px); background: rgba(255, 255, 255, 0.09); }
+    .meta {
+      margin-top: 14px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+      margin: 40px 0 48px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px;
+    }
+    .card h3 {
+      font-size: 16px;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card p { font-size: 14px; color: var(--muted); }
+    .install-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 26px;
+    }
+    .install-box h2 { font-size: 20px; margin-bottom: 12px; }
+    .install-box ol { padding-left: 20px; color: var(--muted); font-size: 14.5px; }
+    .install-box li { margin-bottom: 8px; }
+    code {
+      background: rgba(255, 255, 255, 0.09);
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      color: #e2e8f0;
+    }
+    footer {
+      text-align: center;
+      margin-top: 56px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    footer a { color: var(--text); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <section class="hero">
+      <img class="app-icon" src="icon.png" alt="DynamicNotch App Icon" />
+      <div class="badge">v1.0.0 · Universal (Apple Silicon &amp; Intel) · macOS 14.0+</div>
+      <h1>DynamicNotch</h1>
+      <p class="subtitle">
+        A native Swift 6 Dynamic Island productivity hub for macOS. Control music, run custom timers, drag &amp; drop files, preview your camera, and check your day right from the notch.
+      </p>
+      <div class="actions">
+        <a class="btn btn-primary" href="https://github.com/ankursingh6/DynamicNotch/releases/download/v1.0.0/DynamicNotch-1.0.0.dmg">
+          ⬇ Download DynamicNotch-1.0.0.dmg
+        </a>
+        <a class="btn btn-secondary" href="https://github.com/ankursingh6/DynamicNotch">
+          View on GitHub
+        </a>
+      </div>
+      <div class="meta">Free &amp; Open Source · 3.75 MB · Built with SwiftUI, AppKit &amp; SwiftData</div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <h3>🎵 Live Media Player</h3>
+        <p>Syncs with Apple Music &amp; Spotify, shows album art, live progress, left-of-notch equalizer bars, and opens your player on click.</p>
+      </div>
+      <div class="card">
+        <h3>⏱ Custom Timer &amp; Alarms</h3>
+        <p>Presets, custom hours/minutes/seconds, Pomodoro cycles, live left-of-notch countdown, and chime alarms.</p>
+      </div>
+      <div class="card">
+        <h3>📥 Persistent File Tray</h3>
+        <p>Stays open while you drag &amp; drop files from Finder, with security-scoped bookmarks and quick preview.</p>
+      </div>
+      <div class="card">
+        <h3>🪞 Instant Camera Mirror</h3>
+        <p>2× live camera preview that automatically powers down the camera the instant you switch tabs or collapse.</p>
+      </div>
+      <div class="card">
+        <h3>📅 Calendar, Notes &amp; Tasks</h3>
+        <p>EventKit meeting countdowns with one-click join links, pinned notes, and persistent to-do checklists.</p>
+      </div>
+      <div class="card">
+        <h3>⚡ Non-Intrusive &amp; Smooth</h3>
+        <p>Custom spring physics and strict hit-testing so underlying desktop windows always stay clickable.</p>
+      </div>
+    </section>
+
+    <section class="install-box">
+      <h2>Quick Install</h2>
+      <ol>
+        <li>Download <strong>DynamicNotch-1.0.0.dmg</strong> above and double-click to open it.</li>
+        <li>Drag <strong>DynamicNotch.app</strong> into your <strong>Applications</strong> folder.</li>
+        <li>On first launch, <strong>Right-click → Open</strong> on <code>DynamicNotch.app</code> in Applications (or run <code>xattr -cr /Applications/DynamicNotch.app</code> once in Terminal) to allow macOS Gatekeeper.</li>
+      </ol>
+    </section>
+
+    <footer>
+      Built by <a href="https://ankursingh.dev">Ankur Singh</a> · <a href="https://github.com/ankursingh6/DynamicNotch">GitHub</a>
+    </footer>
+  </div>
+</body>
+</html>
