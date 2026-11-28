@@ -570,6 +570,15 @@ public final class MediaSessionMonitor {
             return
         }
 
+        // If the reported client PID has already exited (e.g. Music was closed),
+        // don't treat it as an active live client.
+        if let pid = update.pid, pid > 0, NSRunningApplication(processIdentifier: pid) == nil {
+            hasActiveSystemMusicClient = false
+            isSystemNowPlayingBrowser = false
+            restoreLastMusicTrackAsPaused()
+            return
+        }
+
         isSystemNowPlayingBrowser = false
         hasActiveSystemMusicClient = true
 
@@ -910,9 +919,21 @@ public final class MediaSessionMonitor {
 
     // MARK: - Playback Controls
 
+    private func isTargetMusicAppRunning(bundleID: String) -> Bool {
+        let running = !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
+        if !running { return false }
+        if clientPID > 0 && bundleIdentifier == bundleID {
+            return NSRunningApplication(processIdentifier: clientPID) != nil
+        }
+        return true
+    }
+
     public func togglePlayPause() {
-        // 1. If a dedicated music app owns localDestination cleanly, use direct Play/Pause command
-        if !isSystemNowPlayingBrowser && hasActiveSystemMusicClient && !title.isEmpty {
+        let targetBundle = preferredMusicBundleID()
+        let isTargetRunning = isTargetMusicAppRunning(bundleID: targetBundle)
+
+        // 1. Only send MediaRemote command if the music app is ACTUALLY running AND owns localDestination
+        if isTargetRunning && !isSystemNowPlayingBrowser && hasActiveSystemMusicClient && !title.isEmpty {
             let command: Int32 = isPlaying ? 1 /* Pause */ : 0 /* Play */
             if let sendCmd = mrSendCommand {
                 let sent = sendCmd(command, nil)
@@ -923,8 +944,8 @@ public final class MediaSessionMonitor {
             }
         }
 
-        // 2. If Chrome/browser owns localDestination or no music is currently loaded,
-        // NEVER send generic MediaRemote Play to Chrome — control the music app directly!
+        // 2. Otherwise (app is closed, stopped, or browser holds localDestination):
+        // launch/control the music app directly without touching browsers.
         if isPlaying {
             pauseMusicAppDirectly()
         } else {
@@ -957,12 +978,15 @@ public final class MediaSessionMonitor {
         let script: String
         if targetBundle == "com.spotify.client" {
             script = """
-            tell application "Spotify" to play
+            tell application "Spotify"
+                play
+            end tell
             """
         } else {
             // Apple Music:
             // - If already paused with a current track -> play
-            // - If stopped (no current track) -> play matching recent track or latest played library track
+            // - If stopped (e.g. cold launch from closed state) -> find wantedTitle in library/playlists
+            //   or play the track with the most recent played date
             script = """
             tell application "Music"
                 if player state is paused then
@@ -977,6 +1001,17 @@ public final class MediaSessionMonitor {
                             set matched to (every track of library playlist 1 whose name is wantedTitle)
                             if (count of matched) > 0 then set targetTrack to item 1 of matched
                         end try
+                        if targetTrack is missing value then
+                            try
+                                repeat with pl in (every user playlist)
+                                    set matched to (every track of pl whose name is wantedTitle)
+                                    if (count of matched) > 0 then
+                                        set targetTrack to item 1 of matched
+                                        exit repeat
+                                    end if
+                                end repeat
+                            end try
+                        end if
                     end if
                     if targetTrack is missing value then
                         set bestDate to missing value
@@ -1006,15 +1041,56 @@ public final class MediaSessionMonitor {
         }
 
         Task { [weak self] in
-            await Task.detached {
-                var error: NSDictionary?
-                if let appleScript = NSAppleScript(source: script) {
-                    appleScript.executeAndReturnError(&error)
-                }
-            }.value
-            try? await Task.sleep(for: .milliseconds(350))
-            await self?.refreshFromAppleScript(allowOverride: true)
+            guard let self else { return }
+
+            // If Music/Spotify is currently closed, launch it cleanly in background first and wait for it to be ready
+            let wasClosed = NSRunningApplication.runningApplications(withBundleIdentifier: targetBundle).isEmpty
+            if wasClosed, let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: targetBundle) {
+                let config = NSWorkspace.OpenConfiguration()
+                config.activates = false
+                config.hides = true
+                _ = try? await NSWorkspace.shared.openApplication(at: appURL, configuration: config)
+                try? await Task.sleep(for: .milliseconds(850))
+            }
+
+            let errMsg = await self.executeAppleScriptWithFallback(script)
+            if let errMsg {
+                self.log.error("Failed to start recently played music (\(targetBundle)): \(errMsg)")
+            }
+
+            try? await Task.sleep(for: .milliseconds(450))
+            await self.refreshFromAppleScript(allowOverride: true)
         }
+    }
+
+    private func executeAppleScriptWithFallback(_ script: String) async -> String? {
+        await Task.detached {
+            var error: NSDictionary?
+            if let appleScript = NSAppleScript(source: script) {
+                _ = appleScript.executeAndReturnError(&error)
+                if error == nil {
+                    return nil
+                }
+            }
+            // Fallback via /usr/bin/osascript if in-process NSAppleScript returned an error
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            proc.arguments = ["-e", script]
+            let errPipe = Pipe()
+            proc.standardOutput = FileHandle.nullDevice
+            proc.standardError = errPipe
+            do {
+                try proc.run()
+                proc.waitUntilExit()
+                if proc.terminationStatus == 0 {
+                    return nil
+                }
+                let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+                return String(data: errData, encoding: .utf8) ?? "osascript exit \(proc.terminationStatus)"
+            } catch {
+                return error.localizedDescription
+            }
+        }.value
     }
 
     private func preferredMusicBundleID() -> String {
@@ -1037,10 +1113,13 @@ public final class MediaSessionMonitor {
     }
 
     public func nextTrack() {
-        if !isSystemNowPlayingBrowser && hasActiveSystemMusicClient, let sendCmd = mrSendCommand {
+        let bid = preferredMusicBundleID()
+        let isRunning = isTargetMusicAppRunning(bundleID: bid)
+        if isRunning && !isSystemNowPlayingBrowser && hasActiveSystemMusicClient, let sendCmd = mrSendCommand {
             _ = sendCmd(4 /* NextTrack */, nil)
+        } else if !isRunning {
+            playRecentlyPlayedMusic()
         } else {
-            let bid = preferredMusicBundleID()
             let script = bid == "com.spotify.client"
                 ? "if application \"Spotify\" is running then tell application \"Spotify\" to next track"
                 : "if application \"Music\" is running then tell application \"Music\" to next track"
@@ -1049,10 +1128,13 @@ public final class MediaSessionMonitor {
     }
 
     public func previousTrack() {
-        if !isSystemNowPlayingBrowser && hasActiveSystemMusicClient, let sendCmd = mrSendCommand {
+        let bid = preferredMusicBundleID()
+        let isRunning = isTargetMusicAppRunning(bundleID: bid)
+        if isRunning && !isSystemNowPlayingBrowser && hasActiveSystemMusicClient, let sendCmd = mrSendCommand {
             _ = sendCmd(5 /* PreviousTrack */, nil)
+        } else if !isRunning {
+            playRecentlyPlayedMusic()
         } else {
-            let bid = preferredMusicBundleID()
             let script = bid == "com.spotify.client"
                 ? "if application \"Spotify\" is running then tell application \"Spotify\" to previous track"
                 : "if application \"Music\" is running then tell application \"Music\" to previous track"
@@ -1068,10 +1150,11 @@ public final class MediaSessionMonitor {
         self.snapshotElapsed = targetSec
         self.snapshotDate = Date()
 
-        if !isSystemNowPlayingBrowser && hasActiveSystemMusicClient, let setElapsed = mrSetElapsedTime {
+        let bid = preferredMusicBundleID()
+        if isTargetMusicAppRunning(bundleID: bid) && !isSystemNowPlayingBrowser && hasActiveSystemMusicClient,
+           let setElapsed = mrSetElapsedTime {
             setElapsed(targetSec)
         } else {
-            let bid = preferredMusicBundleID()
             let script = bid == "com.spotify.client"
                 ? "if application \"Spotify\" is running then tell application \"Spotify\" to set player position to \(targetSec)"
                 : "if application \"Music\" is running then tell application \"Music\" to set player position to \(targetSec)"
