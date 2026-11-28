@@ -7,9 +7,14 @@ public struct MediaExpandedView: View {
     @State private var isHoveringPrev = false
     @State private var isHoveringPlay = false
     @State private var isHoveringNext = false
+    @State private var isHoveringSource = false
 
     public init(monitor: MediaSessionMonitor) {
         self.monitor = monitor
+    }
+
+    private var canOpenSourceApp: Bool {
+        !monitor.title.isEmpty && (!monitor.bundleIdentifier.isEmpty || !monitor.parentBundleIdentifier.isEmpty || !monitor.appName.isEmpty || monitor.clientPID > 0)
     }
 
     private var appBadgeSymbol: String {
@@ -35,58 +40,85 @@ public struct MediaExpandedView: View {
 
     public var body: some View {
         HStack(spacing: 12) {
-            // Album art / Music banner or fallback
-            ZStack(alignment: .bottomTrailing) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color.notchSurface)
+            // Album art / Music banner or fallback (clickable to open source app)
+            Button {
+                if canOpenSourceApp {
+                    monitor.openSourceApp()
+                }
+            } label: {
+                ZStack(alignment: .bottomTrailing) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(Color.notchSurface)
 
-                    if let image = monitor.albumArtwork {
-                        Image(nsImage: image)
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                            .frame(width: 62, height: 62)
-                            .clipped()
-                    } else {
-                        Image(systemName: "music.note")
-                            .font(.system(size: 24))
-                            .foregroundStyle(Color.notchSecondary)
+                        if let image = monitor.albumArtwork {
+                            Image(nsImage: image)
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                                .frame(width: 62, height: 62)
+                                .clipped()
+                        } else {
+                            Image(systemName: "music.note")
+                                .font(.system(size: 24))
+                                .foregroundStyle(Color.notchSecondary)
+                        }
+                    }
+                    .frame(width: 62, height: 62)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(Color.white.opacity(isHoveringSource ? 0.35 : 0.12), lineWidth: 0.8)
+                    )
+                    .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
+
+                    if !monitor.appName.isEmpty {
+                        Image(systemName: appBadgeSymbol)
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(4)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .overlay(Circle().strokeBorder(Color.white.opacity(0.2), lineWidth: 0.5))
+                            .offset(x: 3, y: 3)
                     }
                 }
-                .frame(width: 62, height: 62)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.8)
-                )
-                .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
-
-                if !monitor.appName.isEmpty {
-                    Image(systemName: appBadgeSymbol)
-                        .font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(.white)
-                        .padding(4)
-                        .background(.ultraThinMaterial, in: Circle())
-                        .overlay(Circle().strokeBorder(Color.white.opacity(0.2), lineWidth: 0.5))
-                        .offset(x: 3, y: 3)
-                }
+                .scaleEffect(isHoveringSource && canOpenSourceApp ? 1.03 : 1.0)
+            }
+            .buttonStyle(.plain)
+            .help(canOpenSourceApp ? "Open \(monitor.appName.isEmpty ? "media app" : monitor.appName)" : "")
+            .onHover { hovering in
+                isHoveringSource = hovering
             }
 
             VStack(alignment: .leading, spacing: 3) {
-                // Title & live app indicator
-                HStack(spacing: 6) {
-                    Text(monitor.title.isEmpty ? "No Media Playing" : monitor.title)
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
+                // Title & live app indicator (clickable to open source app)
+                Button {
+                    if canOpenSourceApp {
+                        monitor.openSourceApp()
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(monitor.title.isEmpty ? "No Media Playing" : monitor.title)
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.white)
+                            .underline(isHoveringSource && canOpenSourceApp, color: .white.opacity(0.4))
+                            .lineLimit(1)
 
-                    if !monitor.appName.isEmpty && !monitor.title.isEmpty {
-                        Text(monitor.appName)
-                            .font(.system(size: 8, weight: .semibold))
-                            .foregroundStyle(Color.white.opacity(0.75))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1.5)
-                            .background(Color.white.opacity(0.12), in: Capsule())
+                        if !monitor.appName.isEmpty && !monitor.title.isEmpty {
+                            Text(monitor.appName)
+                                .font(.system(size: 8, weight: .semibold))
+                                .foregroundStyle(Color.white.opacity(0.85))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1.5)
+                                .background(Color.white.opacity(isHoveringSource ? 0.22 : 0.12), in: Capsule())
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                .help(canOpenSourceApp ? "Open \(monitor.appName.isEmpty ? "media app" : monitor.appName)" : "")
+                .onHover { hovering in
+                    isHoveringSource = hovering
+                    if canOpenSourceApp {
+                        if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
                     }
                 }
 

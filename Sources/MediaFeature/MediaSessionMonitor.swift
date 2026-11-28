@@ -42,6 +42,8 @@ private struct MediaHelperUpdate: Decodable, Sendable {
     let rate: Double?
     let app: String?
     let bundle: String?
+    let parentBundle: String?
+    let pid: Int32?
     let title: String?
     let artist: String?
     let album: String?
@@ -65,6 +67,9 @@ public final class MediaSessionMonitor {
     public var artist: String = ""
     public var album: String = ""
     public var appName: String = ""
+    public var bundleIdentifier: String = ""
+    public var parentBundleIdentifier: String = ""
+    public var clientPID: Int32 = 0
     public var albumArtwork: NSImage? = nil
     public var isPlaying: Bool = false {
         didSet {
@@ -242,6 +247,8 @@ public final class MediaSessionMonitor {
             var cp = resp.clientProperties;
             var app = (cp && !cp.isNil() && cp.displayName) ? ObjC.unwrap(cp.displayName) : "";
             var bundle = (cp && !cp.isNil() && cp.bundleIdentifier) ? ObjC.unwrap(cp.bundleIdentifier) : "";
+            var parentBundle = (cp && !cp.isNil() && cp.parentApplicationBundleIdentifier) ? ObjC.unwrap(cp.parentApplicationBundleIdentifier) : "";
+            var clientPid = (cp && !cp.isNil()) ? Number(cp.processIdentifier || 0) : 0;
 
             var q = resp.playbackQueue;
             var title = "";
@@ -285,7 +292,7 @@ public final class MediaSessionMonitor {
 
             wasActive = true;
             var artKey = (artId ? artId : (title + "|" + artist)) + "|" + artLen;
-            var sig = [state, rate, app, bundle, title, artist, album, duration.toFixed(2), elapsed.toFixed(2), ts.toFixed(2), artKey].join("||");
+            var sig = [state, rate, app, bundle, parentBundle, clientPid, title, artist, album, duration.toFixed(2), elapsed.toFixed(2), ts.toFixed(2), artKey].join("||");
 
             if (sig === lastSig) {
                 continue;
@@ -298,6 +305,8 @@ public final class MediaSessionMonitor {
                 rate: rate,
                 app: app,
                 bundle: bundle,
+                parentBundle: parentBundle,
+                pid: clientPid,
                 title: title,
                 artist: artist,
                 album: album,
@@ -401,6 +410,9 @@ public final class MediaSessionMonitor {
         self.artist = newArtist.isEmpty ? (newApp.isEmpty ? "Now Playing" : newApp) : newArtist
         self.album = newAlbum
         self.appName = newApp
+        self.bundleIdentifier = update.bundle ?? ""
+        self.parentBundleIdentifier = update.parentBundle ?? ""
+        self.clientPID = update.pid ?? 0
         self.duration = newDuration
         self.playbackRate = rate
         self.snapshotElapsed = rawElapsed
@@ -435,6 +447,9 @@ public final class MediaSessionMonitor {
             self.artist = ""
             self.album = ""
             self.appName = ""
+            self.bundleIdentifier = ""
+            self.parentBundleIdentifier = ""
+            self.clientPID = 0
             self.albumArtwork = nil
             self.lastArtKey = ""
             self.isPlaying = false
@@ -508,6 +523,9 @@ public final class MediaSessionMonitor {
                     let progress = dur > 0 ? min(1.0, max(0.0, pos / dur)) : 0.0
 
                     self.appName = sourceApp
+                    self.bundleIdentifier = sourceApp == "Spotify" ? "com.spotify.client" : "com.apple.Music"
+                    self.parentBundleIdentifier = ""
+                    self.clientPID = 0
                     self.title = title
                     self.artist = artist
                     self.album = album
@@ -521,6 +539,77 @@ public final class MediaSessionMonitor {
                 }
             }
         }
+    }
+
+    // MARK: - Open Source Player App
+
+    public func openSourceApp() {
+        let candidateBundleIDs = [bundleIdentifier, parentBundleIdentifier]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+
+        // 1. Try direct running app or Workspace launch by bundle identifier
+        for bid in candidateBundleIDs {
+            if openApp(bundleIdentifier: bid) {
+                return
+            }
+        }
+
+        // 2. If Chrome/Chromium helper/PWA bundle ID was reported (e.g. com.google.Chrome.app.*), try main browser too
+        for bid in candidateBundleIDs {
+            if bid.hasPrefix("com.google.Chrome"), openApp(bundleIdentifier: "com.google.Chrome") {
+                return
+            }
+            if bid.hasPrefix("com.apple.WebKit") || bid.hasPrefix("com.apple.Safari"), openApp(bundleIdentifier: "com.apple.Safari") {
+                return
+            }
+            if bid.hasPrefix("company.thebrowser.Browser"), openApp(bundleIdentifier: "company.thebrowser.Browser") {
+                return
+            }
+        }
+
+        // 3. Try activating by running client PID
+        if clientPID > 0, let running = NSRunningApplication(processIdentifier: pid_t(clientPID)) {
+            if let url = running.bundleURL {
+                NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+                return
+            }
+            running.activate(options: [.activateAllWindows])
+            return
+        }
+
+        // 4. Fallback: match by display name across running applications
+        let targetName = appName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if !targetName.isEmpty {
+            if let match = NSWorkspace.shared.runningApplications.first(where: {
+                ($0.localizedName?.lowercased() == targetName) ||
+                ($0.localizedName?.lowercased().contains(targetName) ?? false)
+            }) {
+                if let url = match.bundleURL {
+                    NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+                    return
+                }
+                match.activate(options: [.activateAllWindows])
+                return
+            }
+        }
+
+        log.warning("Could not locate source app to open (app='\(appName)', bundle='\(bundleIdentifier)')")
+    }
+
+    @discardableResult
+    private func openApp(bundleIdentifier bid: String) -> Bool {
+        if let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bid) {
+            let config = NSWorkspace.OpenConfiguration()
+            config.activates = true
+            NSWorkspace.shared.openApplication(at: appURL, configuration: config)
+            return true
+        }
+        if let running = NSRunningApplication.runningApplications(withBundleIdentifier: bid).first {
+            running.activate(options: [.activateAllWindows])
+            return true
+        }
+        return false
     }
 
     // MARK: - Playback Controls (Explicit Play / Pause prevents out-of-sync inversion)
