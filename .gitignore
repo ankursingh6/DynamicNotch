@@ -1,7 +1,8 @@
 .build/
+.swiftpm/
 .DS_Store
 *.xcuserdata
 DerivedData/
 *.app/
 *.iconset/
-
+*.dmg

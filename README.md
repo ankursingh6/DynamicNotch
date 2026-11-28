@@ -4,6 +4,16 @@ DynamicNotch is an original, production-quality native macOS application inspire
 
 ---
 
+## Download & Install (macOS DMG)
+
+1. Download **`DynamicNotch-1.0.0.dmg`** from the [**GitHub Releases**](../../releases/latest) page (Universal binary for **Apple Silicon & Intel**, macOS 14.0+).
+2. Open the `.dmg` and drag **DynamicNotch.app** into your **Applications** folder.
+3. Open **DynamicNotch** from **Applications** (if macOS Gatekeeper asks on first launch because this open-source build is ad-hoc signed, **Right-click → Open** on `DynamicNotch.app` in Applications, or run `xattr -cr /Applications/DynamicNotch.app` once in Terminal).
+
+> **Build DMG locally:** `./scripts/create_dmg.sh`
+
+---
+
 ## Architecture & Modular Design
 
 The codebase is split into 12 decoupled Swift Package modules following unidirectional state flow and protocol-driven extension:
