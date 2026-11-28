@@ -36,5 +36,7 @@
     <string>DynamicNotch requires reminders access to view and synchronize tasks.</string>
     <key>NSAppleMusicUsageDescription</key>
     <string>DynamicNotch accesses media player status to display currently playing tracks and playback controls.</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>DynamicNotch communicates with media player apps to display track details and control playback.</string>
 </dict>
 </plist>

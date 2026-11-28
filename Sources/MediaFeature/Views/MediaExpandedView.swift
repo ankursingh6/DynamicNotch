@@ -12,42 +12,86 @@ public struct MediaExpandedView: View {
         self.monitor = monitor
     }
 
+    private var appBadgeSymbol: String {
+        let lower = monitor.appName.lowercased()
+        if lower.contains("chrome") || lower.contains("safari") || lower.contains("arc") || lower.contains("firefox") {
+            return "globe"
+        }
+        if lower.contains("spotify") {
+            return "waveform"
+        }
+        return "music.note"
+    }
+
+    private var subtitleText: String {
+        if monitor.artist.isEmpty && monitor.album.isEmpty {
+            return "Play media in Chrome, YouTube, Spotify, or Music"
+        }
+        if !monitor.artist.isEmpty && !monitor.album.isEmpty && monitor.album != monitor.artist {
+            return "\(monitor.artist) — \(monitor.album)"
+        }
+        return monitor.artist.isEmpty ? monitor.album : monitor.artist
+    }
+
     public var body: some View {
         HStack(spacing: 12) {
-            // Album art / Video thumbnail or fallback
-            ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color.notchSurface)
+            // Album art / Music banner or fallback
+            ZStack(alignment: .bottomTrailing) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(Color.notchSurface)
 
-                if let image = monitor.albumArtwork {
-                    Image(nsImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(width: 62, height: 62)
-                        .clipped()
-                } else {
-                    Image(systemName: "music.note")
-                        .font(.system(size: 24))
-                        .foregroundStyle(Color.notchSecondary)
+                    if let image = monitor.albumArtwork {
+                        Image(nsImage: image)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .frame(width: 62, height: 62)
+                            .clipped()
+                    } else {
+                        Image(systemName: "music.note")
+                            .font(.system(size: 24))
+                            .foregroundStyle(Color.notchSecondary)
+                    }
+                }
+                .frame(width: 62, height: 62)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.8)
+                )
+                .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
+
+                if !monitor.appName.isEmpty {
+                    Image(systemName: appBadgeSymbol)
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(4)
+                        .background(.ultraThinMaterial, in: Circle())
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.2), lineWidth: 0.5))
+                        .offset(x: 3, y: 3)
                 }
             }
-            .frame(width: 62, height: 62)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.8)
-            )
-            .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
 
             VStack(alignment: .leading, spacing: 3) {
-                // Title
-                Text(monitor.title.isEmpty ? "No Media Playing" : monitor.title)
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
+                // Title & live app indicator
+                HStack(spacing: 6) {
+                    Text(monitor.title.isEmpty ? "No Media Playing" : monitor.title)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
 
-                // Artist / Channel
-                Text(monitor.artist.isEmpty ? "Play media in Chrome, YouTube, Spotify, or Music" : monitor.artist)
+                    if !monitor.appName.isEmpty && !monitor.title.isEmpty {
+                        Text(monitor.appName)
+                            .font(.system(size: 8, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.75))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(Color.white.opacity(0.12), in: Capsule())
+                    }
+                }
+
+                // Artist — Album
+                Text(subtitleText)
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(Color.white.opacity(0.6))
                     .lineLimit(1)

@@ -93,8 +93,15 @@ struct NotchCollapsedView: View {
                 Spacer(minLength: 0)
                     .frame(width: notchWidth)
 
-                // Right Wing: Mini circular playback progress arc
-                HStack {
+                // Right Wing: Mini album banner + circular playback progress arc
+                HStack(spacing: 5) {
+                    if let art = mediaMonitor.albumArtwork {
+                        Image(nsImage: art)
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .frame(width: 15, height: 15)
+                            .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+                    }
                     ZStack {
                         Circle()
                             .stroke(Color.white.opacity(0.18), lineWidth: 2)
