@@ -54,6 +54,17 @@ private struct MediaHelperUpdate: Decodable, Sendable {
     let artBase64: String?
 }
 
+private struct CachedRecentTrack: Codable, Sendable {
+    let title: String
+    let artist: String
+    let album: String
+    let appName: String
+    let bundleIdentifier: String
+    let parentBundleIdentifier: String
+    let duration: TimeInterval
+    let elapsedTime: TimeInterval
+}
+
 public extension Notification.Name {
     static let mediaPlaybackStateDidChange = Notification.Name("com.dynamicnotch.mediaPlaybackStateDidChange")
 }
@@ -96,6 +107,9 @@ public final class MediaSessionMonitor {
     private var snapshotDate: Date = Date()
     private var lastArtKey: String = ""
     private var receivedHelperSnapshot: Bool = false
+    private var hasActiveSystemMusicClient: Bool = false
+    private var isSystemNowPlayingBrowser: Bool = false
+    private var lastCachedTrack: CachedRecentTrack? = nil
 
     private var isMonitoring: Bool = false
     private var tickerTask: Task<Void, Never>? = nil
@@ -103,7 +117,9 @@ public final class MediaSessionMonitor {
     private let helperHolder = HelperProcessHolder()
     private let log = AppLogger(category: "MediaFeature")
 
-    // Dynamic MediaRemote bindings (commands & seeking still work directly in-process)
+    private static let cachedTrackDefaultsKey = "com.dynamicnotch.media.lastPlayedTrack"
+
+    // Dynamic MediaRemote bindings (commands & seeking work directly in-process)
     private typealias MRMediaRemoteSendCommandFunction = @convention(c) (Int32, AnyObject?) -> Bool
     private typealias MRMediaRemoteSetElapsedTimeFunction = @convention(c) (Double) -> Void
 
@@ -112,6 +128,7 @@ public final class MediaSessionMonitor {
 
     public init() {
         loadMediaRemoteSymbols()
+        loadCachedRecentTrack()
     }
 
     deinit {
@@ -139,9 +156,13 @@ public final class MediaSessionMonitor {
         launchMediaRemoteHelper()
         startProgressTicker()
 
-        // Run a quick AppleScript fallback check in case the JXA helper takes ~300ms to warm up
+        // Warm up from Apple Music / Spotify or library recent track if needed
         Task { [weak self] in
-            await self?.refreshFromAppleScript()
+            guard let self else { return }
+            await self.refreshFromAppleScript(allowOverride: false)
+            if self.title.isEmpty {
+                await self.fetchMostRecentLibraryTrack()
+            }
         }
 
         log.info("MediaSessionMonitor started")
@@ -155,6 +176,95 @@ public final class MediaSessionMonitor {
         restartTask = nil
         terminateHelper()
         log.info("MediaSessionMonitor stopped")
+    }
+
+    // MARK: - Recently Played Cache (UserDefaults + Caches artwork)
+
+    private var cachedArtworkURL: URL? {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("com.dynamicnotch.app", isDirectory: true)
+            .appendingPathComponent("last_media_artwork.dat")
+    }
+
+    private func loadCachedRecentTrack() {
+        guard let data = UserDefaults.standard.data(forKey: Self.cachedTrackDefaultsKey),
+              let cached = try? JSONDecoder().decode(CachedRecentTrack.self, from: data),
+              !cached.title.isEmpty else {
+            return
+        }
+
+        self.lastCachedTrack = cached
+        self.title = cached.title
+        self.artist = cached.artist
+        self.album = cached.album
+        self.appName = cached.appName
+        self.bundleIdentifier = cached.bundleIdentifier
+        self.parentBundleIdentifier = cached.parentBundleIdentifier
+        self.duration = cached.duration
+        self.elapsedTime = cached.elapsedTime
+        self.snapshotElapsed = cached.elapsedTime
+        self.playbackProgress = cached.duration > 0 ? min(1.0, max(0.0, cached.elapsedTime / cached.duration)) : 0.0
+        self.isPlaying = false
+        self.playbackRate = 0.0
+
+        if let artURL = cachedArtworkURL, let artData = try? Data(contentsOf: artURL), let img = NSImage(data: artData) {
+            self.albumArtwork = img
+        }
+    }
+
+    private func saveCachedRecentTrack(artworkData: Data? = nil) {
+        guard !title.isEmpty,
+              !Self.isBrowserClient(bundleIdentifier: bundleIdentifier, parentBundleIdentifier: parentBundleIdentifier, appName: appName) else {
+            return
+        }
+
+        let cached = CachedRecentTrack(
+            title: title,
+            artist: artist,
+            album: album,
+            appName: appName,
+            bundleIdentifier: bundleIdentifier,
+            parentBundleIdentifier: parentBundleIdentifier,
+            duration: duration,
+            elapsedTime: elapsedTime
+        )
+        self.lastCachedTrack = cached
+
+        if let encoded = try? JSONEncoder().encode(cached) {
+            UserDefaults.standard.set(encoded, forKey: Self.cachedTrackDefaultsKey)
+        }
+
+        if let artworkData, let artURL = cachedArtworkURL {
+            try? FileManager.default.createDirectory(at: artURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? artworkData.write(to: artURL, options: .atomic)
+        }
+    }
+
+    private func restoreLastMusicTrackAsPaused() {
+        self.isPlaying = false
+        self.playbackRate = 0.0
+
+        if !self.title.isEmpty {
+            // Keep current music details visible in paused state
+            return
+        }
+
+        if let cached = lastCachedTrack {
+            self.title = cached.title
+            self.artist = cached.artist
+            self.album = cached.album
+            self.appName = cached.appName
+            self.bundleIdentifier = cached.bundleIdentifier
+            self.parentBundleIdentifier = cached.parentBundleIdentifier
+            self.clientPID = 0
+            self.duration = cached.duration
+            self.elapsedTime = cached.elapsedTime
+            self.snapshotElapsed = cached.elapsedTime
+            self.playbackProgress = cached.duration > 0 ? min(1.0, max(0.0, cached.elapsedTime / cached.duration)) : 0.0
+            if self.albumArtwork == nil, let artURL = cachedArtworkURL, let artData = try? Data(contentsOf: artURL), let img = NSImage(data: artData) {
+                self.albumArtwork = img
+            }
+        }
     }
 
     // MARK: - Live Progress Ticker
@@ -182,7 +292,7 @@ public final class MediaSessionMonitor {
     // MARK: - Persistent JXA MediaRemote Observer
     // On macOS 15.4+, direct calls to MRMediaRemoteGetNowPlayingInfo from third-party app bundles
     // are denied with Error 35, whereas macOS's Apple-signed `/usr/bin/osascript -l JavaScript`
-    // has system Now Playing visibility across Spotify, Apple Music, Chrome, YouTube, Safari, and VLC.
+    // has system Now Playing visibility across Spotify, Apple Music, Podcasts, etc.
 
     private func terminateHelper() {
         helperHolder.terminate()
@@ -435,7 +545,9 @@ public final class MediaSessionMonitor {
         receivedHelperSnapshot = true
 
         if update.active == false {
-            clearTrack()
+            isSystemNowPlayingBrowser = false
+            hasActiveSystemMusicClient = false
+            restoreLastMusicTrackAsPaused()
             return
         }
 
@@ -443,15 +555,23 @@ public final class MediaSessionMonitor {
         let newBundle = update.bundle ?? ""
         let newParentBundle = update.parentBundle ?? ""
 
-        // Only allow dedicated music/media apps — ignore all web browsers
+        // Exclude web browsers cleanly without erasing our recently played music details
         if Self.isBrowserClient(
             bundleIdentifier: newBundle,
             parentBundleIdentifier: newParentBundle,
             appName: newApp
         ) {
-            clearTrack()
+            isSystemNowPlayingBrowser = true
+            hasActiveSystemMusicClient = false
+            restoreLastMusicTrackAsPaused()
+            Task { [weak self] in
+                await self?.refreshFromAppleScript(allowOverride: true)
+            }
             return
         }
+
+        isSystemNowPlayingBrowser = false
+        hasActiveSystemMusicClient = true
 
         let newTitle = update.title ?? ""
         let newArtist = update.artist ?? ""
@@ -472,8 +592,8 @@ public final class MediaSessionMonitor {
         self.artist = newArtist.isEmpty ? (newApp.isEmpty ? "Now Playing" : newApp) : newArtist
         self.album = newAlbum
         self.appName = newApp
-        self.bundleIdentifier = update.bundle ?? ""
-        self.parentBundleIdentifier = update.parentBundle ?? ""
+        self.bundleIdentifier = newBundle
+        self.parentBundleIdentifier = newParentBundle
         self.clientPID = update.pid ?? 0
         self.duration = newDuration
         self.playbackRate = rate
@@ -492,6 +612,7 @@ public final class MediaSessionMonitor {
             self.playbackProgress = newDuration > 0 ? min(1.0, max(0.0, rawElapsed / newDuration)) : 0.0
         }
 
+        var updatedArtData: Data? = nil
         if let b64 = update.artBase64 {
             if b64.isEmpty {
                 self.albumArtwork = nil
@@ -499,8 +620,11 @@ public final class MediaSessionMonitor {
             } else if let data = Data(base64Encoded: b64), let img = NSImage(data: data) {
                 self.albumArtwork = img
                 self.lastArtKey = update.artKey ?? ""
+                updatedArtData = data
             }
         }
+
+        saveCachedRecentTrack(artworkData: updatedArtData)
     }
 
     private func clearTrack() {
@@ -523,16 +647,13 @@ public final class MediaSessionMonitor {
         }
     }
 
-    // MARK: - AppleScript Fallback (Music & Spotify)
+    // MARK: - AppleScript Queries & Recent Library Fallback
 
     public func refreshNowPlaying() async {
-        if !receivedHelperSnapshot {
-            await refreshFromAppleScript()
-        }
+        await refreshFromAppleScript(allowOverride: isSystemNowPlayingBrowser || !hasActiveSystemMusicClient)
     }
 
-    private func refreshFromAppleScript() async {
-        // Check Spotify and Music independently so a stopped/paused Music app never hides Spotify
+    private func refreshFromAppleScript(allowOverride: Bool) async {
         let isSpotifyRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.spotify.client").isEmpty
         let isMusicRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").isEmpty
 
@@ -568,39 +689,157 @@ public final class MediaSessionMonitor {
         scriptParts.append("return \"\"")
         let script = scriptParts.joined(separator: "\n")
 
-        var error: NSDictionary?
-        if let appleScript = NSAppleScript(source: script) {
-            let result = appleScript.executeAndReturnError(&error)
-            guard !receivedHelperSnapshot else { return }
-            if let stringValue = result.stringValue, !stringValue.isEmpty {
-                let parts = stringValue.components(separatedBy: "|||")
-                if parts.count >= 7 {
-                    let sourceApp = parts[0]
-                    let title = parts[1]
-                    let artist = parts[2]
-                    let album = parts[3]
-                    let pos = Double(parts[4].replacingOccurrences(of: ",", with: ".")) ?? 0.0
-                    let dur = Double(parts[5].replacingOccurrences(of: ",", with: ".")) ?? 0.0
-                    let playing = parts[6] == "playing"
-                    let progress = dur > 0 ? min(1.0, max(0.0, pos / dur)) : 0.0
+        let rawOutput: String? = await Task.detached {
+            var error: NSDictionary?
+            guard let appleScript = NSAppleScript(source: script) else { return nil }
+            return appleScript.executeAndReturnError(&error).stringValue
+        }.value
 
-                    self.appName = sourceApp
-                    self.bundleIdentifier = sourceApp == "Spotify" ? "com.spotify.client" : "com.apple.Music"
-                    self.parentBundleIdentifier = ""
-                    self.clientPID = 0
-                    self.title = title
-                    self.artist = artist
-                    self.album = album
-                    self.duration = dur
-                    self.elapsedTime = pos
-                    self.snapshotElapsed = pos
-                    self.snapshotDate = Date()
-                    self.playbackProgress = progress
-                    self.isPlaying = playing
-                    self.playbackRate = playing ? 1.0 : 0.0
+        guard allowOverride || !receivedHelperSnapshot else { return }
+
+        if let stringValue = rawOutput, !stringValue.isEmpty {
+            let parts = stringValue.components(separatedBy: "|||")
+            if parts.count >= 7 {
+                let sourceApp = parts[0]
+                let newTitle = parts[1]
+                let newArtist = parts[2]
+                let newAlbum = parts[3]
+                let pos = Double(parts[4].replacingOccurrences(of: ",", with: ".")) ?? 0.0
+                let dur = Double(parts[5].replacingOccurrences(of: ",", with: ".")) ?? 0.0
+                let playing = parts[6] == "playing"
+                let progress = dur > 0 ? min(1.0, max(0.0, pos / dur)) : 0.0
+
+                self.appName = sourceApp
+                self.bundleIdentifier = sourceApp == "Spotify" ? "com.spotify.client" : "com.apple.Music"
+                self.parentBundleIdentifier = ""
+                self.clientPID = 0
+                self.title = newTitle
+                self.artist = newArtist
+                self.album = newAlbum
+                self.duration = dur
+                self.elapsedTime = pos
+                self.snapshotElapsed = pos
+                self.snapshotDate = Date()
+                self.playbackProgress = progress
+                self.isPlaying = playing
+                self.playbackRate = playing ? 1.0 : 0.0
+
+                let artData = await fetchCurrentArtworkFromAppleScript(sourceApp: sourceApp)
+                if let artData, let img = NSImage(data: artData) {
+                    self.albumArtwork = img
                 }
+                saveCachedRecentTrack(artworkData: artData)
             }
         }
+    }
+
+    private func fetchCurrentArtworkFromAppleScript(sourceApp: String) async -> Data? {
+        guard sourceApp == "Music" else { return nil }
+        return await Task.detached {
+            let script = """
+            tell application "Music"
+                if (count of artworks of current track) > 0 then
+                    return raw data of artwork 1 of current track
+                end if
+            end tell
+            """
+            var error: NSDictionary?
+            guard let appleScript = NSAppleScript(source: script) else { return nil }
+            let desc = appleScript.executeAndReturnError(&error)
+            return desc.data.isEmpty ? nil : desc.data
+        }.value
+    }
+
+    private func fetchMostRecentLibraryTrack() async {
+        let isMusicRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").isEmpty
+        guard isMusicRunning else { return }
+
+        let result: (title: String, artist: String, album: String, duration: Double, artData: Data?)? = await Task.detached {
+            let metaScript = """
+            tell application "Music"
+                if (count of tracks of library playlist 1) is 0 then return ""
+                set bestTrack to missing value
+                set bestDate to missing value
+                repeat with tr in (every track of library playlist 1)
+                    try
+                        set pd to played date of tr
+                        if pd is not missing value then
+                            if bestDate is missing value or pd > bestDate then
+                                set bestDate to pd
+                                set bestTrack to tr
+                            end if
+                        end if
+                    end try
+                end repeat
+                if bestTrack is missing value then
+                    set bestTrack to track 1 of library playlist 1
+                end if
+                return (name of bestTrack) & "|||" & (artist of bestTrack) & "|||" & (album of bestTrack) & "|||" & (duration of bestTrack as string)
+            end tell
+            """
+            var error: NSDictionary?
+            guard let s = NSAppleScript(source: metaScript),
+                  let str = s.executeAndReturnError(&error).stringValue,
+                  !str.isEmpty else {
+                return nil
+            }
+            let parts = str.components(separatedBy: "|||")
+            guard parts.count >= 4 else { return nil }
+            let t = parts[0]
+            let a = parts[1]
+            let alb = parts[2]
+            let dur = Double(parts[3].replacingOccurrences(of: ",", with: ".")) ?? 0.0
+
+            let artScript = """
+            tell application "Music"
+                if (count of tracks of library playlist 1) is 0 then return missing value
+                set bestTrack to missing value
+                set bestDate to missing value
+                repeat with tr in (every track of library playlist 1)
+                    try
+                        set pd to played date of tr
+                        if pd is not missing value then
+                            if bestDate is missing value or pd > bestDate then
+                                set bestDate to pd
+                                set bestTrack to tr
+                            end if
+                        end if
+                    end try
+                end repeat
+                if bestTrack is missing value then set bestTrack to track 1 of library playlist 1
+                if (count of artworks of bestTrack) > 0 then
+                    return raw data of artwork 1 of bestTrack
+                end if
+            end tell
+            """
+            var artErr: NSDictionary?
+            var artBytes: Data? = nil
+            if let asArt = NSAppleScript(source: artScript) {
+                let desc = asArt.executeAndReturnError(&artErr)
+                if !desc.data.isEmpty {
+                    artBytes = desc.data
+                }
+            }
+            return (t, a, alb, dur, artBytes)
+        }.value
+
+        guard let result, self.title.isEmpty else { return }
+        self.appName = "Music"
+        self.bundleIdentifier = "com.apple.Music"
+        self.parentBundleIdentifier = ""
+        self.title = result.title
+        self.artist = result.artist
+        self.album = result.album
+        self.duration = result.duration
+        self.elapsedTime = 0
+        self.snapshotElapsed = 0
+        self.playbackProgress = 0
+        self.isPlaying = false
+        self.playbackRate = 0
+        if let data = result.artData, let img = NSImage(data: data) {
+            self.albumArtwork = img
+        }
+        saveCachedRecentTrack(artworkData: result.artData)
     }
 
     // MARK: - Open Source Player App
@@ -669,57 +908,154 @@ public final class MediaSessionMonitor {
         return false
     }
 
-    // MARK: - Playback Controls (Explicit Play / Pause prevents out-of-sync inversion)
+    // MARK: - Playback Controls
 
     public func togglePlayPause() {
-        // Send explicit Play (0) when paused/idle or explicit Pause (1) when playing
-        // so clicking Play never stops an active track!
-        let command: Int32 = isPlaying ? 1 /* Pause */ : 0 /* Play */
-        if let sendCmd = mrSendCommand {
-            let sent = sendCmd(command, nil)
-            if !sent {
-                _ = sendCmd(2 /* TogglePlayPause */, nil)
+        // 1. If a dedicated music app owns localDestination cleanly, use direct Play/Pause command
+        if !isSystemNowPlayingBrowser && hasActiveSystemMusicClient && !title.isEmpty {
+            let command: Int32 = isPlaying ? 1 /* Pause */ : 0 /* Play */
+            if let sendCmd = mrSendCommand {
+                let sent = sendCmd(command, nil)
+                if !sent {
+                    _ = sendCmd(2 /* TogglePlayPause */, nil)
+                }
+                return
             }
+        }
+
+        // 2. If Chrome/browser owns localDestination or no music is currently loaded,
+        // NEVER send generic MediaRemote Play to Chrome — control the music app directly!
+        if isPlaying {
+            pauseMusicAppDirectly()
         } else {
-            let verb = isPlaying ? "pause" : "play"
-            let script = """
-            if application "Spotify" is running then
-                tell application "Spotify" to \(verb)
-            end if
-            if application "Music" is running then
-                tell application "Music" to \(verb)
-            end if
-            """
-            runScript(script)
+            playRecentlyPlayedMusic()
         }
     }
 
+    private func pauseMusicAppDirectly() {
+        let targetBundle = preferredMusicBundleID()
+        let script: String
+        if targetBundle == "com.spotify.client" {
+            script = """
+            if application "Spotify" is running then tell application "Spotify" to pause
+            """
+        } else {
+            script = """
+            if application "Music" is running then tell application "Music" to pause
+            """
+        }
+        runScript(script)
+    }
+
+    private func playRecentlyPlayedMusic() {
+        let targetBundle = preferredMusicBundleID()
+        let preferredTitle = self.title.isEmpty ? (lastCachedTrack?.title ?? "") : self.title
+        let escapedTitle = preferredTitle
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+
+        let script: String
+        if targetBundle == "com.spotify.client" {
+            script = """
+            tell application "Spotify" to play
+            """
+        } else {
+            // Apple Music:
+            // - If already paused with a current track -> play
+            // - If stopped (no current track) -> play matching recent track or latest played library track
+            script = """
+            tell application "Music"
+                if player state is paused then
+                    play
+                else if player state is playing then
+                    -- already playing
+                else
+                    set targetTrack to missing value
+                    set wantedTitle to "\(escapedTitle)"
+                    if wantedTitle is not "" then
+                        try
+                            set matched to (every track of library playlist 1 whose name is wantedTitle)
+                            if (count of matched) > 0 then set targetTrack to item 1 of matched
+                        end try
+                    end if
+                    if targetTrack is missing value then
+                        set bestDate to missing value
+                        repeat with tr in (every track of library playlist 1)
+                            try
+                                set pd to played date of tr
+                                if pd is not missing value then
+                                    if bestDate is missing value or pd > bestDate then
+                                        set bestDate to pd
+                                        set targetTrack to tr
+                                    end if
+                                end if
+                            end try
+                        end repeat
+                    end if
+                    if targetTrack is missing value and (count of tracks of library playlist 1) > 0 then
+                        set targetTrack to track 1 of library playlist 1
+                    end if
+                    if targetTrack is not missing value then
+                        play targetTrack
+                    else
+                        play
+                    end if
+                end if
+            end tell
+            """
+        }
+
+        Task { [weak self] in
+            await Task.detached {
+                var error: NSDictionary?
+                if let appleScript = NSAppleScript(source: script) {
+                    appleScript.executeAndReturnError(&error)
+                }
+            }.value
+            try? await Task.sleep(for: .milliseconds(350))
+            await self?.refreshFromAppleScript(allowOverride: true)
+        }
+    }
+
+    private func preferredMusicBundleID() -> String {
+        if !bundleIdentifier.isEmpty && !Self.isBrowserClient(bundleIdentifier: bundleIdentifier) {
+            return bundleIdentifier
+        }
+        if let cached = lastCachedTrack, !cached.bundleIdentifier.isEmpty {
+            return cached.bundleIdentifier
+        }
+        if !NSRunningApplication.runningApplications(withBundleIdentifier: "com.spotify.client").isEmpty {
+            return "com.spotify.client"
+        }
+        if !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Music").isEmpty {
+            return "com.apple.Music"
+        }
+        if NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.spotify.client") != nil {
+            return "com.spotify.client"
+        }
+        return "com.apple.Music"
+    }
+
     public func nextTrack() {
-        if let sendCmd = mrSendCommand {
+        if !isSystemNowPlayingBrowser && hasActiveSystemMusicClient, let sendCmd = mrSendCommand {
             _ = sendCmd(4 /* NextTrack */, nil)
         } else {
-            let script = """
-            if application "Spotify" is running then
-                tell application "Spotify" to next track
-            else if application "Music" is running then
-                tell application "Music" to next track
-            end if
-            """
+            let bid = preferredMusicBundleID()
+            let script = bid == "com.spotify.client"
+                ? "if application \"Spotify\" is running then tell application \"Spotify\" to next track"
+                : "if application \"Music\" is running then tell application \"Music\" to next track"
             runScript(script)
         }
     }
 
     public func previousTrack() {
-        if let sendCmd = mrSendCommand {
+        if !isSystemNowPlayingBrowser && hasActiveSystemMusicClient, let sendCmd = mrSendCommand {
             _ = sendCmd(5 /* PreviousTrack */, nil)
         } else {
-            let script = """
-            if application "Spotify" is running then
-                tell application "Spotify" to previous track
-            else if application "Music" is running then
-                tell application "Music" to previous track
-            end if
-            """
+            let bid = preferredMusicBundleID()
+            let script = bid == "com.spotify.client"
+                ? "if application \"Spotify\" is running then tell application \"Spotify\" to previous track"
+                : "if application \"Music\" is running then tell application \"Music\" to previous track"
             runScript(script)
         }
     }
@@ -732,16 +1068,13 @@ public final class MediaSessionMonitor {
         self.snapshotElapsed = targetSec
         self.snapshotDate = Date()
 
-        if let setElapsed = mrSetElapsedTime {
+        if !isSystemNowPlayingBrowser && hasActiveSystemMusicClient, let setElapsed = mrSetElapsedTime {
             setElapsed(targetSec)
         } else {
-            let script = """
-            if application "Spotify" is running then
-                tell application "Spotify" to set player position to \(targetSec)
-            else if application "Music" is running then
-                tell application "Music" to set player position to \(targetSec)
-            end if
-            """
+            let bid = preferredMusicBundleID()
+            let script = bid == "com.spotify.client"
+                ? "if application \"Spotify\" is running then tell application \"Spotify\" to set player position to \(targetSec)"
+                : "if application \"Music\" is running then tell application \"Music\" to set player position to \(targetSec)"
             runScript(script)
         }
     }
