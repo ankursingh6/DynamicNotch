@@ -6,7 +6,9 @@ DynamicNotch is an original, production-quality native macOS application inspire
 
 ## Download & Install (macOS DMG)
 
-1. Download **`DynamicNotch-1.0.0.dmg`** from the [**GitHub Releases**](../../releases/latest) page (Universal binary for **Apple Silicon & Intel**, macOS 14.0+).
+**Website:** https://ankursingh.dev/DynamicNotch/
+
+1. Download **`DynamicNotch-1.0.0.dmg`** from the [**Download Page**](https://ankursingh.dev/DynamicNotch/) or [**GitHub Releases**](https://github.com/ankursingh6/DynamicNotch/releases/latest) (Universal binary for **Apple Silicon & Intel**, macOS 14.0+).
 2. Open the `.dmg` and drag **DynamicNotch.app** into your **Applications** folder.
 3. Open **DynamicNotch** from **Applications** (if macOS Gatekeeper asks on first launch because this open-source build is ad-hoc signed, **Right-click → Open** on `DynamicNotch.app` in Applications, or run `xattr -cr /Applications/DynamicNotch.app` once in Terminal).
 
