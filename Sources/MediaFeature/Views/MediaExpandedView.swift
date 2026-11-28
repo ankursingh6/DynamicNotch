@@ -19,18 +19,18 @@ public struct MediaExpandedView: View {
 
     private var appBadgeSymbol: String {
         let lower = monitor.appName.lowercased()
-        if lower.contains("chrome") || lower.contains("safari") || lower.contains("arc") || lower.contains("firefox") {
-            return "globe"
-        }
         if lower.contains("spotify") {
             return "waveform"
+        }
+        if lower.contains("podcast") {
+            return "mic.fill"
         }
         return "music.note"
     }
 
     private var subtitleText: String {
         if monitor.artist.isEmpty && monitor.album.isEmpty {
-            return "Play media in Chrome, YouTube, Spotify, or Music"
+            return "Play music in Apple Music, Spotify, or a music app"
         }
         if !monitor.artist.isEmpty && !monitor.album.isEmpty && monitor.album != monitor.artist {
             return "\(monitor.artist) — \(monitor.album)"

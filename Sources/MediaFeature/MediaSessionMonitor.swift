@@ -382,6 +382,55 @@ public final class MediaSessionMonitor {
         }
     }
 
+    public static let browserBundlePrefixes: [String] = [
+        "com.google.chrome",
+        "org.chromium.",
+        "com.apple.safari",
+        "com.apple.webkit",
+        "org.mozilla.firefox",
+        "org.mozilla.nightly",
+        "company.thebrowser.",
+        "com.brave.browser",
+        "com.microsoft.edgemac",
+        "com.operasoftware.",
+        "com.vivaldi.",
+        "com.kagi.kagimacos",
+        "app.zen-browser.",
+        "com.duckduckgo.macos.browser",
+        "org.torproject.torbrowser",
+        "com.sigmaos."
+    ]
+
+    public static let browserAppNames: Set<String> = [
+        "google chrome", "chrome", "chromium", "safari", "safari technology preview",
+        "firefox", "firefox nightly", "arc", "dia", "brave", "brave browser",
+        "microsoft edge", "edge", "opera", "opera gx", "vivaldi", "orion",
+        "zen", "zen browser", "duckduckgo", "tor browser", "webkit"
+    ]
+
+    public static func isBrowserClient(
+        bundleIdentifier: String,
+        parentBundleIdentifier: String = "",
+        appName: String = ""
+    ) -> Bool {
+        let bundles = [bundleIdentifier, parentBundleIdentifier]
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            .filter { !$0.isEmpty }
+
+        for bundle in bundles {
+            if browserBundlePrefixes.contains(where: { bundle.hasPrefix($0) || bundle == $0 }) {
+                return true
+            }
+        }
+
+        let normalizedName = appName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if !normalizedName.isEmpty && browserAppNames.contains(normalizedName) {
+            return true
+        }
+
+        return false
+    }
+
     private func applyHelperUpdate(_ update: MediaHelperUpdate) {
         receivedHelperSnapshot = true
 
@@ -390,10 +439,23 @@ public final class MediaSessionMonitor {
             return
         }
 
+        let newApp = update.app ?? ""
+        let newBundle = update.bundle ?? ""
+        let newParentBundle = update.parentBundle ?? ""
+
+        // Only allow dedicated music/media apps — ignore all web browsers
+        if Self.isBrowserClient(
+            bundleIdentifier: newBundle,
+            parentBundleIdentifier: newParentBundle,
+            appName: newApp
+        ) {
+            clearTrack()
+            return
+        }
+
         let newTitle = update.title ?? ""
         let newArtist = update.artist ?? ""
         let newAlbum = update.album ?? ""
-        let newApp = update.app ?? ""
         let newDuration = max(0.0, update.duration ?? 0.0)
         let rawElapsed = max(0.0, update.elapsed ?? 0.0)
         let rate = update.rate ?? 0.0
@@ -548,6 +610,14 @@ public final class MediaSessionMonitor {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
 
+        guard !Self.isBrowserClient(
+            bundleIdentifier: bundleIdentifier,
+            parentBundleIdentifier: parentBundleIdentifier,
+            appName: appName
+        ) else {
+            return
+        }
+
         // 1. Try direct running app or Workspace launch by bundle identifier
         for bid in candidateBundleIDs {
             if openApp(bundleIdentifier: bid) {
@@ -555,20 +625,7 @@ public final class MediaSessionMonitor {
             }
         }
 
-        // 2. If Chrome/Chromium helper/PWA bundle ID was reported (e.g. com.google.Chrome.app.*), try main browser too
-        for bid in candidateBundleIDs {
-            if bid.hasPrefix("com.google.Chrome"), openApp(bundleIdentifier: "com.google.Chrome") {
-                return
-            }
-            if bid.hasPrefix("com.apple.WebKit") || bid.hasPrefix("com.apple.Safari"), openApp(bundleIdentifier: "com.apple.Safari") {
-                return
-            }
-            if bid.hasPrefix("company.thebrowser.Browser"), openApp(bundleIdentifier: "company.thebrowser.Browser") {
-                return
-            }
-        }
-
-        // 3. Try activating by running client PID
+        // 2. Try activating by running client PID
         if clientPID > 0, let running = NSRunningApplication(processIdentifier: pid_t(clientPID)) {
             if let url = running.bundleURL {
                 NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
@@ -578,7 +635,7 @@ public final class MediaSessionMonitor {
             return
         }
 
-        // 4. Fallback: match by display name across running applications
+        // 3. Fallback: match by display name across running applications
         let targetName = appName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if !targetName.isEmpty {
             if let match = NSWorkspace.shared.runningApplications.first(where: {
