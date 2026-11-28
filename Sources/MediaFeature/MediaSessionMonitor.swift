@@ -989,6 +989,12 @@ public final class MediaSessionMonitor {
             //   or play the track with the most recent played date
             script = """
             tell application "Music"
+                repeat 15 times
+                    try
+                        if (count of tracks of library playlist 1) > 0 then exit repeat
+                    end try
+                    delay 0.2
+                end repeat
                 if player state is paused then
                     play
                 else if player state is playing then
@@ -998,15 +1004,15 @@ public final class MediaSessionMonitor {
                     set wantedTitle to "\(escapedTitle)"
                     if wantedTitle is not "" then
                         try
-                            set matched to (every track of library playlist 1 whose name is wantedTitle)
-                            if (count of matched) > 0 then set targetTrack to item 1 of matched
+                            set foundTracks to (every track of library playlist 1 whose name is wantedTitle)
+                            if (count of foundTracks) > 0 then set targetTrack to item 1 of foundTracks
                         end try
                         if targetTrack is missing value then
                             try
-                                repeat with pl in (every user playlist)
-                                    set matched to (every track of pl whose name is wantedTitle)
-                                    if (count of matched) > 0 then
-                                        set targetTrack to item 1 of matched
+                                repeat with aPlaylist in (every user playlist)
+                                    set foundTracks to (every track of aPlaylist whose name is wantedTitle)
+                                    if (count of foundTracks) > 0 then
+                                        set targetTrack to item 1 of foundTracks
                                         exit repeat
                                     end if
                                 end repeat
@@ -1015,13 +1021,13 @@ public final class MediaSessionMonitor {
                     end if
                     if targetTrack is missing value then
                         set bestDate to missing value
-                        repeat with tr in (every track of library playlist 1)
+                        repeat with aTrack in (every track of library playlist 1)
                             try
-                                set pd to played date of tr
-                                if pd is not missing value then
-                                    if bestDate is missing value or pd > bestDate then
-                                        set bestDate to pd
-                                        set targetTrack to tr
+                                set playedAt to played date of aTrack
+                                if playedAt is not missing value then
+                                    if bestDate is missing value or playedAt > bestDate then
+                                        set bestDate to playedAt
+                                        set targetTrack to aTrack
                                     end if
                                 end if
                             end try
